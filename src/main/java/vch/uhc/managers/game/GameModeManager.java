@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
-import java.util.stream.Collectors;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameRules;
@@ -19,7 +18,6 @@ import org.bukkit.boss.BossBar;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitTask;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -38,10 +36,10 @@ public class GameModeManager {
     private BossBar dragonHealthBar;
     private List<Material> resourceRushItems;
     private UHCTeam winningTeam;
-    private BukkitTask endPortalTask;
-    private BukkitTask shulkerTask;
-    private BukkitTask locatorBarTask;
     private Location endPortalLocation;
+    private boolean endPortalActivated;
+    private boolean shulkersGiven;
+    private boolean locatorBarActivated;
 
     public GameModeManager() {
         this.settings = UHC.getPlugin().getSettings();
@@ -71,16 +69,6 @@ public class GameModeManager {
 
         createEndPortalStructure();
 
-        scheduleEndPortalActivation();
-
-        if (settings.isShulkerEnabled()) {
-            scheduleShulkerSpawn();
-        }
-
-        if (settings.isLocatorBarEnabled()) {
-            scheduleLocatorBar();
-        }
-
         broadcast(vch.uhc.misc.Messages.GAMEMODE_PVD_HEADER());
         broadcast(vch.uhc.misc.Messages.GAMEMODE_PVD_OBJECTIVE());
         broadcast(vch.uhc.misc.Messages.GAMEMODE_PVD_PVP_ENABLED());
@@ -109,10 +97,6 @@ public class GameModeManager {
     }
 
     private void initializePvP() {
-        if (settings.isLocatorBarEnabled()) {
-            scheduleLocatorBar();
-        }
-
         broadcast(vch.uhc.misc.Messages.GAMEMODE_PVP_HEADER());
         broadcast(vch.uhc.misc.Messages.GAMEMODE_PVP_OBJECTIVE());
         broadcast(vch.uhc.misc.Messages.GAMEMODE_PVP_PREPARE());
@@ -173,26 +157,88 @@ public class GameModeManager {
         }
     }
 
+    /**
+     * Checks game-mode specific win conditions. The "last team standing"
+     * condition is handled by UHCManager for every mode.
+     */
     public void checkWinCondition() {
-        GameMode mode = settings.getGameMode();
-        switch (mode) {
-            case PVD -> {
-            }
-            case PVP ->
-                checkPvPWinCondition();
-            case RESOURCE_RUSH ->
-                checkResourceRushWinCondition();
+        if (settings.getGameMode() == GameMode.RESOURCE_RUSH) {
+            checkResourceRushWinCondition();
         }
     }
 
-    private void checkPvPWinCondition() {
-        List<UHCTeam> aliveTeams = teamManager.getTeams().stream()
-                .filter(team -> team.getMembers().stream().anyMatch(vch.uhc.models.UHCPlayer::isAlive))
-                .collect(Collectors.toList());
+    /**
+     * Called every game second (only while the game is running, so pauses
+     * delay these events). Triggers timed game-mode events.
+     */
+    public void onTick(int elapsedSeconds) {
+        GameMode mode = settings.getGameMode();
 
-        if (aliveTeams.size() == 1) {
-            endGame(aliveTeams.get(0));
+        if (mode == GameMode.PVD && !endPortalActivated
+                && elapsedSeconds >= toSeconds(settings.getEndPortalHours(), settings.getEndPortalMinutes(), settings.getEndPortalSeconds())) {
+            endPortalActivated = true;
+            activateEndPortal();
         }
+
+        if (mode == GameMode.PVD && settings.isShulkerEnabled() && !shulkersGiven
+                && elapsedSeconds >= toSeconds(settings.getShulkerHours(), settings.getShulkerMinutes(), settings.getShulkerSeconds())) {
+            shulkersGiven = true;
+            giveShulkerBoxes();
+        }
+
+        if ((mode == GameMode.PVD || mode == GameMode.PVP) && settings.isLocatorBarEnabled() && !locatorBarActivated
+                && elapsedSeconds >= toSeconds(settings.getLocatorBarHours(), settings.getLocatorBarMinutes(), settings.getLocatorBarSeconds())) {
+            locatorBarActivated = true;
+            activateLocatorBar();
+        }
+    }
+
+    /**
+     * Restores game-mode state after loading a backup. Events whose time has
+     * already passed are marked as done so they do not trigger again.
+     */
+    public void restore(int elapsedSeconds, List<Material> savedResourceRushItems) {
+        cleanup();
+        GameMode mode = settings.getGameMode();
+
+        endPortalActivated = elapsedSeconds >= toSeconds(settings.getEndPortalHours(), settings.getEndPortalMinutes(), settings.getEndPortalSeconds());
+        shulkersGiven = elapsedSeconds >= toSeconds(settings.getShulkerHours(), settings.getShulkerMinutes(), settings.getShulkerSeconds());
+        locatorBarActivated = elapsedSeconds >= toSeconds(settings.getLocatorBarHours(), settings.getLocatorBarMinutes(), settings.getLocatorBarSeconds());
+
+        if (mode == GameMode.PVD) {
+            dragonHealthBar = Bukkit.createBossBar(
+                    vch.uhc.misc.Messages.GAMEMODE_ENDER_DRAGON(),
+                    BarColor.PURPLE,
+                    BarStyle.SEGMENTED_10
+            );
+            Bukkit.getOnlinePlayers().forEach(dragonHealthBar::addPlayer);
+            World world = Bukkit.getWorld("world");
+            if (world != null) {
+                // The obsidian base of the structure sits one block below the portal
+                endPortalLocation = new Location(world, 0, world.getHighestBlockYAt(0, 0) + 1, 0);
+            }
+        }
+
+        if (mode == GameMode.RESOURCE_RUSH) {
+            if (savedResourceRushItems != null && !savedResourceRushItems.isEmpty()) {
+                resourceRushItems = new ArrayList<>(savedResourceRushItems);
+            } else {
+                generateResourceRushList();
+            }
+        }
+    }
+
+    /**
+     * Shows the dragon health bar to a player (e.g. when they join).
+     */
+    public void addPlayerToBossBar(Player player) {
+        if (dragonHealthBar != null) {
+            dragonHealthBar.addPlayer(player);
+        }
+    }
+
+    private int toSeconds(int hours, int minutes, int seconds) {
+        return hours * 3600 + minutes * 60 + seconds;
     }
 
     private void checkResourceRushWinCondition() {
@@ -201,19 +247,28 @@ public class GameModeManager {
         }
 
         for (UHCTeam team : teamManager.getTeams()) {
-            if (teamHasAllItems(team)) {
+            if (hasAllItems(team.getMembers())) {
                 endGame(team);
-                break;
+                return;
+            }
+        }
+
+        // Solo players (no team) can also win
+        for (UHCPlayer player : UHC.getPlugin().getPlayerManager().getPlayers()) {
+            if (player.getTeam() == null && hasAllItems(List.of(player))) {
+                broadcastModeUsed();
+                UHC.getPlugin().getUHCManager().declarePlayerWinner(player);
+                return;
             }
         }
     }
 
-    private boolean teamHasAllItems(UHCTeam team) {
+    private boolean hasAllItems(List<UHCPlayer> members) {
         List<Material> foundItems = new ArrayList<>();
 
-        for (vch.uhc.models.UHCPlayer uhcPlayer : team.getMembers()) {
+        for (UHCPlayer uhcPlayer : members) {
             Player bukkitPlayer = uhcPlayer.getBukkitPlayer();
-            if (bukkitPlayer == null || !bukkitPlayer.isOnline()) {
+            if (bukkitPlayer == null || !bukkitPlayer.isOnline() || !uhcPlayer.isPlaying() || !uhcPlayer.isAlive()) {
                 continue;
             }
 
@@ -245,8 +300,17 @@ public class GameModeManager {
         }
 
         UHCPlayer uhcPlayer = UHC.getPlugin().getPlayerManager().getPlayerByUUID(killer.getUniqueId());
-        if (uhcPlayer != null && uhcPlayer.getTeam() != null) {
+        if (uhcPlayer == null) {
+            return;
+        }
+        if (dragonHealthBar != null) {
+            dragonHealthBar.setProgress(0.0);
+        }
+        if (uhcPlayer.getTeam() != null) {
             endGame(uhcPlayer.getTeam());
+        } else {
+            broadcastModeUsed();
+            UHC.getPlugin().getUHCManager().declarePlayerWinner(uhcPlayer);
         }
     }
 
@@ -263,18 +327,18 @@ public class GameModeManager {
 
     private void endGame(UHCTeam winningTeam) {
         this.winningTeam = winningTeam;
-        settings.setGameState(GameState.ENDED);
+        broadcastModeUsed();
+        // UHCManager stops timers, restores skins and announces the winner
+        UHC.getPlugin().getUHCManager().declareTeamWinner(winningTeam);
+    }
 
-        broadcast("");
-        broadcast(vch.uhc.misc.Messages.GAMEMODE_GAME_ENDED());
-        broadcast(vch.uhc.misc.Messages.GAMEMODE_GAME_ENDED_TITLE());
-        broadcast(vch.uhc.misc.Messages.GAMEMODE_WINNING_TEAM(winningTeam.getName()));
+    private void broadcastModeUsed() {
         broadcast(vch.uhc.misc.Messages.GAMEMODE_MODE_USED(settings.getGameMode().name()));
-        broadcast(vch.uhc.misc.Messages.GAMEMODE_GAME_ENDED());
-        broadcast("");
+        broadcast(UHC.getPlugin().getStatsManager().getStatsReport());
+    }
 
-        String stats = UHC.getPlugin().getStatsManager().getStatsReport();
-        broadcast(stats);
+    public void setResourceRushItems(List<Material> items) {
+        this.resourceRushItems = items == null ? null : new ArrayList<>(items);
     }
 
     public List<Material> getResourceRushItems() {
@@ -286,21 +350,12 @@ public class GameModeManager {
             dragonHealthBar.removeAll();
             dragonHealthBar = null;
         }
-        if (endPortalTask != null) {
-            endPortalTask.cancel();
-            endPortalTask = null;
-        }
-        if (shulkerTask != null) {
-            shulkerTask.cancel();
-            shulkerTask = null;
-        }
-        if (locatorBarTask != null) {
-            locatorBarTask.cancel();
-            locatorBarTask = null;
-        }
         resourceRushItems = null;
         winningTeam = null;
         endPortalLocation = null;
+        endPortalActivated = false;
+        shulkersGiven = false;
+        locatorBarActivated = false;
     }
 
     private void createEndPortalStructure() {
@@ -336,21 +391,13 @@ public class GameModeManager {
         world.getBlockAt(endPortalLocation.getBlockX() + 2, y, endPortalLocation.getBlockZ() + 1).setType(Material.END_PORTAL_FRAME);
     }
 
-    private void scheduleEndPortalActivation() {
-        int totalSeconds = settings.getEndPortalHours() * 3600
-                + settings.getEndPortalMinutes() * 60
-                + settings.getEndPortalSeconds();
-
-        long ticks = totalSeconds * 20L;
-
-        endPortalTask = Bukkit.getScheduler().runTaskLater(UHC.getPlugin(), () -> {
-            activateEndPortal();
-        }, ticks);
-    }
-
     private void activateEndPortal() {
         if (endPortalLocation == null) {
-            return;
+            World fallback = Bukkit.getWorld("world");
+            if (fallback == null) {
+                return;
+            }
+            endPortalLocation = new Location(fallback, 0, fallback.getHighestBlockYAt(0, 0) + 1, 0);
         }
 
         World world = endPortalLocation.getWorld();
@@ -372,45 +419,24 @@ public class GameModeManager {
         broadcast("");
     }
 
-    private void scheduleShulkerSpawn() {
-        int totalSeconds = settings.getShulkerHours() * 3600
-                + settings.getShulkerMinutes() * 60
-                + settings.getShulkerSeconds();
-
-        long ticks = totalSeconds * 20L;
-
-        shulkerTask = Bukkit.getScheduler().runTaskLater(UHC.getPlugin(), () -> {
-            giveShulkerBoxes();
-        }, ticks);
-    }
-
     private void giveShulkerBoxes() {
         broadcast("");
         broadcast(vch.uhc.misc.Messages.SHULKER_BORDER());
-        broadcast("§d§lSHULKER BOXES DELIVERED!");
-        broadcast("§eEach player has received a Shulker Box");
+        broadcast(vch.uhc.misc.Messages.SHULKER_SPAWNED_TITLE());
+        broadcast(vch.uhc.misc.Messages.SHULKER_HUNT_INFO());
         broadcast(vch.uhc.misc.Messages.SHULKER_BORDER());
         broadcast("");
 
-        for (org.bukkit.entity.Player player : Bukkit.getOnlinePlayers()) {
-            org.bukkit.inventory.ItemStack shulkerBox = new org.bukkit.inventory.ItemStack(
-                    org.bukkit.Material.SHULKER_BOX, 1
-            );
-            player.getInventory().addItem(shulkerBox);
-            player.sendMessage("§a✓ You have received a Shulker Box");
+        for (UHCPlayer uhcPlayer : UHC.getPlugin().getPlayerManager().getPlayers()) {
+            Player player = uhcPlayer.getBukkitPlayer();
+            if (player == null || !uhcPlayer.isAlive()) {
+                continue;
+            }
+            ItemStack shulkerBox = new ItemStack(Material.SHULKER_BOX, 1);
+            player.getInventory().addItem(shulkerBox).values()
+                    .forEach(left -> player.getWorld().dropItemNaturally(player.getLocation(), left));
+            player.sendMessage(vch.uhc.misc.Messages.SHULKER_LOCATION());
         }
-    }
-
-    private void scheduleLocatorBar() {
-        int totalSeconds = settings.getLocatorBarHours() * 3600
-                + settings.getLocatorBarMinutes() * 60
-                + settings.getLocatorBarSeconds();
-
-        long ticks = totalSeconds * 20L;
-
-        locatorBarTask = Bukkit.getScheduler().runTaskLater(UHC.getPlugin(), () -> {
-            activateLocatorBar();
-        }, ticks);
     }
 
     private void activateLocatorBar() {

@@ -2,15 +2,23 @@ package vch.uhc.managers.game;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
+import org.bukkit.Material;
+
 import vch.uhc.UHC;
+import vch.uhc.misc.enums.GameState;
 import vch.uhc.models.GameStateBackup;
 import vch.uhc.models.GameStateBackup.PlayerStateData;
 import vch.uhc.models.GameStateBackup.PlayerStatsData;
@@ -47,7 +55,7 @@ public class BackupManager {
             GameStateBackup backup = createBackup();
             String json = gson.toJson(backup);
 
-            try (FileWriter writer = new FileWriter(backupFile)) {
+            try (FileWriter writer = new FileWriter(backupFile, StandardCharsets.UTF_8)) {
                 writer.write(json);
                 writer.flush();
             }
@@ -71,8 +79,12 @@ public class BackupManager {
                 return false;
             }
 
-            String json = new String(java.nio.file.Files.readAllBytes(backupFile.toPath()));
+            String json = new String(java.nio.file.Files.readAllBytes(backupFile.toPath()), StandardCharsets.UTF_8);
             GameStateBackup backup = gson.fromJson(json, GameStateBackup.class);
+            if (backup == null) {
+                plugin.getLogger().warning("Game state backup is empty");
+                return false;
+            }
 
             restoreBackup(backup);
 
@@ -131,9 +143,20 @@ public class BackupManager {
         backup.setCheckingProximity(timerManager.isCheckingProximity());
         backup.setTeamsFormed(uhcManager.isTeamsFormed());
 
-        // Save players
+        // Save game mode / buffs state
+        List<String> rushItems = new ArrayList<>();
+        List<org.bukkit.Material> currentRushItems = plugin.getGameModeManager().getResourceRushItems();
+        if (currentRushItems != null) {
+            currentRushItems.forEach(m -> rushItems.add(m.name()));
+        }
+        backup.setResourceRushItems(rushItems);
+        List<String> buffed = new ArrayList<>();
+        timerManager.getBuffedPlayers().forEach(uuid -> buffed.add(uuid.toString()));
+        backup.setBuffedPlayers(buffed);
+
+        // Save players (all of them, including eliminated ones)
         List<PlayerStateData> playersData = new ArrayList<>();
-        for (UHCPlayer player : plugin.getPlayerManager().getPlayers()) {
+        for (UHCPlayer player : plugin.getPlayerManager().getAllPlayers()) {
             PlayerStateData data = new PlayerStateData(
                     player.getUuid(),
                     player.getName(),
@@ -157,6 +180,9 @@ public class BackupManager {
                 memberUUIDs.add(member.getUuid());
             }
             TeamStateData teamData = new TeamStateData(team.getName(), memberUUIDs);
+            if (team.getLeader() != null) {
+                teamData.setLeaderUUID(team.getLeader().getUuid().toString());
+            }
             teamsData.add(teamData);
         }
         backup.setTeams(teamsData);
@@ -182,11 +208,15 @@ public class BackupManager {
     }
 
     /**
-     * Restores game state from backup object.
+     * Restores game state from backup object. A running game is restored as
+     * PAUSED: players may still be offline after a restart, so an admin
+     * resumes it with /uhc resume (or the menu) when everyone is back.
      */
     private void restoreBackup(GameStateBackup backup) {
         UHCManager uhcManager = plugin.getUHCManager();
         GameTimerManager timerManager = plugin.getGameTimerManager();
+
+        timerManager.stop();
 
         // Restore timing state
         timerManager.setElapsedHours(backup.getElapsedHours());
@@ -200,21 +230,31 @@ public class BackupManager {
         // Restore buffs state
         timerManager.setBuffsElapsedSeconds(backup.getBuffsElapsedSeconds());
         timerManager.setBuffsApplied(backup.isBuffsApplied());
+        Set<UUID> buffed = new HashSet<>();
+        if (backup.getBuffedPlayers() != null) {
+            backup.getBuffedPlayers().forEach(s -> buffed.add(UUID.fromString(s)));
+        }
+        timerManager.setBuffedPlayers(buffed);
 
         // Restore skin shuffle state
         timerManager.setSkinShuffleElapsedSeconds(backup.getSkinShuffleElapsedSeconds());
 
         // Restore game state
-        plugin.getSettings().setGameState(backup.getGameState());
+        GameState state = backup.getGameState() != null ? backup.getGameState() : GameState.NONE;
+        if (state == GameState.IN_PROGRESS) {
+            state = GameState.PAUSED;
+        }
+        plugin.getSettings().setGameState(state);
         uhcManager.setCurrentWorldSize(backup.getCurrentWorldSize());
         timerManager.setCheckingProximity(backup.isCheckingProximity());
         uhcManager.setTeamsFormed(backup.isTeamsFormed());
 
-        // Clear current players and teams
-        plugin.getPlayerManager().getPlayers().clear();
-        plugin.getTeamManager().getTeams().clear();
+        // Clear current players and teams (the real lists, not filtered copies)
+        plugin.getTeamManager().clearTeams();
+        plugin.getPlayerManager().clear();
 
         // Restore players
+        Map<UUID, UHCPlayer> restored = new HashMap<>();
         for (PlayerStateData data : backup.getPlayers()) {
             UHCPlayer player = new UHCPlayer(UUID.fromString(data.getUuid()), data.getName());
             player.setLives(data.getLives());
@@ -226,14 +266,14 @@ public class BackupManager {
             player.setDeaths(data.getDeaths());
             player.setIronman(data.isIronman());
             plugin.getPlayerManager().addPlayer(player);
+            restored.put(player.getUuid(), player);
         }
 
         // Restore teams
         for (TeamStateData teamData : backup.getTeams()) {
             List<UHCPlayer> members = new ArrayList<>();
             for (String uuidStr : teamData.getMemberUUIDs()) {
-                UUID uuid = UUID.fromString(uuidStr);
-                UHCPlayer player = plugin.getPlayerManager().getPlayerByUUID(uuid);
+                UHCPlayer player = restored.get(UUID.fromString(uuidStr));
                 if (player != null) {
                     members.add(player);
                 }
@@ -244,23 +284,46 @@ public class BackupManager {
                 for (int i = 1; i < members.size(); i++) {
                     plugin.getTeamManager().addPlayer(team, members.get(i));
                 }
+                if (teamData.getLeaderUUID() != null) {
+                    UHCPlayer leader = restored.get(UUID.fromString(teamData.getLeaderUUID()));
+                    if (leader != null && leader.getTeam() == team) {
+                        team.setLeader(leader);
+                    }
+                }
             }
         }
 
         // Restore game stats if exists
         if (backup.getGameStartTime() != null) {
-            vch.uhc.models.GameStats gameStats = new vch.uhc.models.GameStats();
-            // Set start time through reflection or recreate properly
-            backup.getPlayerStats().forEach((uuidStr, stats) -> {
-                gameStats.recordPlayerStat(
-                        UUID.fromString(uuidStr),
-                        stats.getPlayerName(),
-                        stats.getKills(),
-                        stats.getDeaths(),
-                        stats.getSurvivalTime()
-                );
-            });
+            vch.uhc.models.GameStats gameStats = new vch.uhc.models.GameStats(backup.getGameStartTime());
+            if (backup.getPlayerStats() != null) {
+                backup.getPlayerStats().forEach((uuidStr, stats) -> {
+                    gameStats.recordPlayerStat(
+                            UUID.fromString(uuidStr),
+                            stats.getPlayerName(),
+                            stats.getKills(),
+                            stats.getDeaths(),
+                            stats.getSurvivalTime()
+                    );
+                });
+            }
             uhcManager.setGameStats(gameStats);
+        }
+
+        if (state == GameState.PAUSED) {
+            // Recipes and game-mode state live only in memory
+            uhcManager.registerItems();
+            List<Material> rushItems = new ArrayList<>();
+            if (backup.getResourceRushItems() != null) {
+                for (String name : backup.getResourceRushItems()) {
+                    Material material = Material.matchMaterial(name);
+                    if (material != null) {
+                        rushItems.add(material);
+                    }
+                }
+            }
+            plugin.getGameModeManager().restore(timerManager.getTotalElapsedSeconds(), rushItems);
+            plugin.getLogger().info("Game restored as PAUSED. Use /uhc resume to continue.");
         }
     }
 }

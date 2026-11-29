@@ -41,35 +41,47 @@ public class LanguageManager {
      * @param languageCode The locale code (e.g. 'en', 'es').
      */
     public void loadLanguage(String languageCode) {
-        messages = new Properties();
-        this.currentLanguage = languageCode;
+        Properties loaded = new Properties();
 
+        // 1. Bundled English: fallback for any key missing in other files
+        loadResource("en", loaded);
+
+        // 2. Bundled file for the requested language
+        boolean found = loadResource(languageCode, loaded);
+
+        // 3. Customized file in the plugin folder overrides bundled texts.
+        //    Keys missing in an old customized file keep the bundled value.
         File langFile = new File(dataFolder, "lang/messages_" + languageCode + ".properties");
-
         if (langFile.exists()) {
             try (FileInputStream fis = new FileInputStream(langFile); InputStreamReader reader = new InputStreamReader(fis, StandardCharsets.UTF_8)) {
-                messages.load(reader);
+                loaded.load(reader);
+                found = true;
                 UHC.getPlugin().getLogger().info(() -> "Loaded language file: " + langFile.getName());
-                return;
             } catch (IOException e) {
                 UHC.getPlugin().getLogger().log(Level.WARNING, "Error loading language file from data folder", e);
             }
         }
 
+        if (!found) {
+            UHC.getPlugin().getLogger().warning(() -> "Language file not found: messages_" + languageCode + ".properties, using English");
+        }
+
+        this.messages = loaded;
+        this.currentLanguage = found ? languageCode : "en";
+    }
+
+    private boolean loadResource(String languageCode, Properties into) {
         try (InputStream is = UHC.getPlugin().getResource("lang/messages_" + languageCode + ".properties")) {
-            if (is != null) {
-                try (InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-                    messages.load(reader);
-                    UHC.getPlugin().getLogger().info(() -> "Loaded language from resources: messages_" + languageCode + ".properties");
-                }
-            } else {
-                UHC.getPlugin().getLogger().warning(() -> "Language file not found: messages_" + languageCode + ".properties");
-                if (!languageCode.equals("en")) {
-                    loadLanguage("en");
-                }
+            if (is == null) {
+                return false;
+            }
+            try (InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
+                into.load(reader);
+                return true;
             }
         } catch (IOException e) {
             UHC.getPlugin().getLogger().log(Level.SEVERE, "Error loading language from resources", e);
+            return false;
         }
     }
 
@@ -120,24 +132,21 @@ public class LanguageManager {
      * Get available languages by scanning the lang folder
      */
     public String[] getAvailableLanguages() {
+        // Bundled languages are always available, plus any custom file
+        java.util.Set<String> languages = new java.util.LinkedHashSet<>(java.util.List.of("en", "es"));
+
         File langFolder = new File(dataFolder, "lang");
-        if (!langFolder.exists()) {
-            return new String[]{"en", "es"};
+        File[] files = langFolder.exists()
+                ? langFolder.listFiles((dir, name) -> name.startsWith("messages_") && name.endsWith(".properties"))
+                : null;
+
+        if (files != null) {
+            for (File file : files) {
+                String filename = file.getName();
+                languages.add(filename.substring(9, filename.length() - 11));
+            }
         }
 
-        File[] files = langFolder.listFiles((dir, name)
-                -> name.startsWith("messages_") && name.endsWith(".properties"));
-
-        if (files == null || files.length == 0) {
-            return new String[]{"en", "es"};
-        }
-
-        String[] languages = new String[files.length];
-        for (int i = 0; i < files.length; i++) {
-            String filename = files[i].getName();
-            languages[i] = filename.substring(9, filename.length() - 11);
-        }
-
-        return languages;
+        return languages.toArray(String[]::new);
     }
 }

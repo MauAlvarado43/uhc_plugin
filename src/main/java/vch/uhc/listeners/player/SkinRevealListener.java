@@ -18,12 +18,14 @@ public class SkinRevealListener extends BaseListener {
             return;
         }
 
-        if (!(event.getEntity() instanceof Player) || !(event.getDamager() instanceof Player)) {
+        if (!(event.getEntity() instanceof Player attacked)) {
             return;
         }
 
-        Player attacked = (Player) event.getEntity();
-        Player attacker = (Player) event.getDamager();
+        Player attacker = vch.uhc.managers.player.CombatTracker.resolveAttacker(event.getDamager());
+        if (attacker == null || attacker.getUniqueId().equals(attacked.getUniqueId())) {
+            return;
+        }
 
         SkinManager skinManager = UHC.getPlugin().getSkinManager();
         if (skinManager == null) {

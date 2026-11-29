@@ -12,7 +12,14 @@ public class GameStats {
     private final Map<UUID, PlayerStats> playerStats;
 
     public GameStats() {
-        this.gameStartTime = System.currentTimeMillis();
+        this(System.currentTimeMillis());
+    }
+
+    /**
+     * Creates stats with a known start time (used when restoring a backup).
+     */
+    public GameStats(long gameStartTime) {
+        this.gameStartTime = gameStartTime;
         this.playerStats = new HashMap<>();
     }
 

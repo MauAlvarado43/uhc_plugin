@@ -36,7 +36,7 @@ public class HyperGoldenApple extends BaseItem {
             ShapedRecipe customRecipe = new ShapedRecipe(getKey(), getItemStack());
             customRecipe.shape("GGG", "GAG", "GGG");
             customRecipe.setIngredient('G', Material.GOLD_INGOT);
-            customRecipe.setIngredient('A', new RecipeChoice.ExactChoice(superGoldenApple.getItemStack()));
+            customRecipe.setIngredient('A', RecipeChoice.exactChoice(superGoldenApple.getItemStack()));
             setRecipe(customRecipe);
         }
         
@@ -75,7 +75,7 @@ public class HyperGoldenApple extends BaseItem {
         }
 
         player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 130, 1));
-        player.getInventory().getItemInMainHand().setAmount(item.getAmount() - 1);
+        consumeOne(e);
         
         return true;
 

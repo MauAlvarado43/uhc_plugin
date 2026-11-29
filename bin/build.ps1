@@ -42,15 +42,12 @@ function Update-Version {
     $pom.project.version = $newVersion
     $pom.Save((Resolve-Path $pomPath))
     
-    # Update plugin.yml version
-    $pluginPath = "src\main\resources\plugin.yml"
-    $pluginContent = Get-Content $pluginPath -Raw
-    $pluginContent = $pluginContent -replace "(?m)^version: [\d\.]+", "version: $newVersion"
-    Set-Content -Path $pluginPath -Value $pluginContent -NoNewline
-    
+    # plugin.yml gets the version from pom.xml at build time
+
     Write-Host "New version: $newVersion" -ForegroundColor Green
 }
 
 Update-Version -type $versionType
 
-mvn clean package
+& "$PSScriptRoot/java-check.ps1"; if ($LASTEXITCODE -ne 0) { exit 1 }
+& "$PSScriptRoot/../mvnw.cmd" -B clean package

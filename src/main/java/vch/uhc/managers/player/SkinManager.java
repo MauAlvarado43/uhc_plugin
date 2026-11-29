@@ -58,6 +58,7 @@ public class SkinManager {
             Collection<vch.uhc.models.UHCPlayer> uhcPlayers = plugin.getPlayerManager().getPlayers();
 
             List<Player> onlinePlayers = uhcPlayers.stream()
+                    .filter(vch.uhc.models.UHCPlayer::isAlive)
                     .map(p -> Bukkit.getPlayer(p.getUuid()))
                     .filter(Objects::nonNull)
                     .collect(Collectors.toList());
@@ -248,10 +249,16 @@ public class SkinManager {
                 }
             }
 
-            long totalDelay = i * 2L + 10L;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                Bukkit.getServer().broadcast(Component.text(Messages.SKIN_RESTORE_SUCCESS()));
-            }, totalDelay);
+            boolean hadAssignments = !skinAssignments.isEmpty();
+            // Forget the disguises so hits after the game do not "reveal" anyone
+            clearAssignments();
+
+            if (hadAssignments) {
+                long totalDelay = i * 2L + 10L;
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    Bukkit.getServer().broadcast(Component.text(Messages.SKIN_RESTORE_SUCCESS()));
+                }, totalDelay);
+            }
         } catch (IllegalArgumentException e) {
             plugin.getLogger().warning(e.getMessage());
         }

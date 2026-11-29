@@ -85,6 +85,12 @@ public final class GameConstants {
     /** Maximum proximity distance for team formation (in blocks) */
     public static final int TEAM_PROXIMITY_DISTANCE = 50;
 
+    /** Distance (in blocks) two players must stay within to team up in IN_GAME mode */
+    public static final double IN_GAME_TEAM_DISTANCE = 5.0;
+
+    /** Cumulative seconds two players must stay close to team up in IN_GAME mode */
+    public static final int IN_GAME_TEAM_SECONDS = 30;
+
     // ========================================
     // Feature Timing Constants (in minutes)
     // ========================================

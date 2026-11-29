@@ -43,7 +43,7 @@ public class PlayerGoldenApple extends BaseItem {
 
         player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 240, 2));
         player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION,100, 4));
-        player.getInventory().getItemInMainHand().setAmount(item.getAmount() - 1);
+        consumeOne(e);
         
         return true;
 

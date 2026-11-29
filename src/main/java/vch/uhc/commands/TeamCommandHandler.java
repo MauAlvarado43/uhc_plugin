@@ -98,6 +98,10 @@ public class TeamCommandHandler {
                     sender.sendMessage(Messages.TEAM_NOT_FOUND(targetTeamName));
                     return false;
                 }
+                if (addUhcPlayer.getTeam() == addTeam) {
+                    sender.sendMessage(Messages.TEAM_PLAYER_ADDED(addPlayerName, targetTeamName));
+                    return true;
+                }
                 if (addTeam.getMembers().size() >= UHC.getPlugin().getSettings().getTeamSize()) {
                     sender.sendMessage(Messages.TEAM_FULL(UHC.getPlugin().getSettings().getTeamSize()));
                     return false;
@@ -131,6 +135,10 @@ public class TeamCommandHandler {
                 UHCTeam removeTeam = UHC.getPlugin().getTeamManager().getTeamByName(removeTeamName);
                 if (removeTeam == null) {
                     sender.sendMessage(Messages.TEAM_NOT_FOUND(removeTeamName));
+                    return false;
+                }
+                if (!UHC.getPlugin().getTeamManager().isMember(removeTeam, removeUhcPlayer)) {
+                    sender.sendMessage(Messages.TEAM_PLAYER_NOT_IN_TEAM(removePlayerName, removeTeamName));
                     return false;
                 }
                 UHC.getPlugin().getTeamManager().removePlayer(removeTeam, removeUhcPlayer);

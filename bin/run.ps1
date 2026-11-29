@@ -20,7 +20,8 @@ else {
   exit
 }
 
-# 3. Start the server
+# 3. Start the server (Paper 26.x needs Java 25)
+& "$PSScriptRoot/java-check.ps1"; if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "Starting Paper server..." -ForegroundColor Yellow
 cd $serverDir
 java -Xmx2G -jar paper.jar nogui

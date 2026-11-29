@@ -25,6 +25,13 @@ The border doesn't just "shrink"; it follows specific phases:
 - **Phase 2 (Shrinking)**: The border moves towards (0,0) at a set speed (blocks per minute).
 - **Phase 3 (Final Showdown)**: The border stops at its `final_size` (usually 50x50), forcing players into a small arena.
 
+Border types:
+
+- **Gradual**: Shrinks linearly from the max to the min size. It reaches the min size at the **min border time**, or at the end of the **game time** if the min border time is 0.
+- **Instant**: Stays at the max size and jumps to the min size at that same moment.
+- **Threshold**: Stays at the max size until the threshold start, then shrinks until the threshold end.
+- **None**: The border never moves.
+
 ## 4. Special Event: Skin Shuffle
 
 If enabled, this mode periodically (e.g., every 10 minutes) randomizes the skins of all alive players.
@@ -43,5 +50,8 @@ At the mid-game mark (configured as `buffs_time`), the following happens:
 ## 6. Death & Spectating
 
 - **Lives System**: By default, players have 1 life. If they die, they are switched to Gamemode Spectator.
+- **PvP vs PvE deaths**: A death caused by another player (directly, with a projectile or within 10 seconds of being hit) always eliminates, regardless of remaining lives. Lives only protect against PvE deaths (mobs, fall, lava...).
+- **Death Chest**: Your items are stored in one or two chests where you died. Anything that does not fit is dropped on the ground.
+- **Respawn Protection**: After a PvE death you respawn at your spawn (moved inside the border if needed) with max health reset to 10 hearts and these effects: Invisibility and Night Vision (60s), Saturation and Water Breathing (30s), and Slow Falling (15s).
 - **Spectator Logic**: Spectators can see other players but cannot interact with blocks or inventories. They are restricted to stays within the world border.
 - **Revival**: An admin can manually revive a player, which removes them from spectator mode and teleports them to a safe location inside the current border.

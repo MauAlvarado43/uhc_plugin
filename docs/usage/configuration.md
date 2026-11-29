@@ -4,7 +4,13 @@ UHC Nopal can be configured in two ways: via the `settings.json` file or through
 
 ## 1. In-Game Settings Menu
 
-Access the menu with `/uhc settings` or `/settings`. This GUI allows you to change values on the fly without touching the file system. All changes made in the GUI are automatically persisted to `settings.json`.
+Access the menu with `/uhc menu`. This GUI allows you to change values on the fly without touching the file system. All changes made in the GUI are automatically persisted to `settings.json`, including which custom recipes are enabled.
+
+- **Shift + click** changes values in bigger steps (±10 for times, ±500 for world sizes). Times are normalized automatically (e.g. 59 min + 1 min = 1 h 0 min).
+- **Locked during a game**: game mode, team mode, team size, lives, world sizes and border type can't be changed while a game is running or paused (from the menu, `/uhc settings set` or `/uhc reload`).
+- **Confirmation**: cancelling the game, loading a backup, clearing the backup and deleting a team require a second click within 5 seconds.
+- **Status**: the bottom row shows the game state, game time, alive players/teams and current border size.
+- **Pause** also saves a backup of the game.
 
 ### Configuration Categories
 

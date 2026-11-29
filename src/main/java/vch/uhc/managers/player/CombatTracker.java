@@ -4,6 +4,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.bukkit.entity.AreaEffectCloud;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+
 /**
  * Tracks player combat to determine if a death should be considered PvP.
  * Records the last attacker and time of attack for each player.
@@ -71,6 +76,27 @@ public class CombatTracker {
         return getLastAttacker(playerUUID) != null;
     }
     
+    /**
+     * Resolves the player responsible for damage, following projectiles
+     * (arrows, tridents, thrown potions, snowballs...) and lingering potion
+     * clouds back to the player who shot or threw them.
+     *
+     * @param damager The direct damager entity of the event
+     * @return The responsible player, or null if it was not a player
+     */
+    public static Player resolveAttacker(Entity damager) {
+        if (damager instanceof Player player) {
+            return player;
+        }
+        if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) {
+            return shooter;
+        }
+        if (damager instanceof AreaEffectCloud cloud && cloud.getSource() instanceof Player source) {
+            return source;
+        }
+        return null;
+    }
+
     private static class CombatTag {
         final UUID attackerUUID;
         final long timestamp;

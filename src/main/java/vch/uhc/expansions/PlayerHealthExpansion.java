@@ -6,7 +6,6 @@ import org.bukkit.entity.Player;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import vch.uhc.UHC;
-import vch.uhc.misc.enums.GameState;
 
 public class PlayerHealthExpansion extends PlaceholderExpansion {
 
@@ -32,7 +31,7 @@ public class PlayerHealthExpansion extends PlaceholderExpansion {
 
     @Override
     public String onRequest(OfflinePlayer player, String params) {
-        if (UHC.getPlugin().getSettings().getGameState() != GameState.IN_PROGRESS) {
+        if (!UHC.getPlugin().getSettings().getGameState().isActive()) {
             return "";
         }
         Player onlinePlayer = Bukkit.getPlayer(player.getUniqueId());
@@ -46,7 +45,7 @@ public class PlayerHealthExpansion extends PlaceholderExpansion {
 
     @Override
     public String onPlaceholderRequest(Player player, String params) {
-        if (UHC.getPlugin().getSettings().getGameState() != GameState.IN_PROGRESS) {
+        if (!UHC.getPlugin().getSettings().getGameState().isActive()) {
             return "";
         }
         if (player == null) {

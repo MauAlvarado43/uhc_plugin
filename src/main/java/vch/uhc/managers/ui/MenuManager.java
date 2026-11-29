@@ -1,23 +1,32 @@
 package vch.uhc.managers.ui;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import vch.uhc.UHC;
+import vch.uhc.managers.player.TeamManager;
 import vch.uhc.misc.BaseItem;
+import vch.uhc.misc.Messages;
 import vch.uhc.misc.Settings;
+import vch.uhc.misc.enums.BorderType;
 import vch.uhc.misc.enums.EliminationMode;
 import vch.uhc.misc.enums.GameMode;
 import vch.uhc.misc.enums.GameState;
@@ -25,752 +34,51 @@ import vch.uhc.misc.enums.TeamMode;
 import vch.uhc.models.UHCPlayer;
 import vch.uhc.models.UHCTeam;
 
+/**
+ * Builds and handles the UHC configuration menus.
+ *
+ * <p>
+ * Menus are identified by a {@link UHCMenuHolder} context string:
+ * MAIN, TIME:&lt;type&gt;, BUFFS, RECIPES, TEAMS, TEAM_MANAGE:&lt;team&gt;,
+ * PLAYER_SELECT:&lt;team&gt;.</p>
+ */
 public class MenuManager {
 
-    private String getMainMenuTitle() {
-        return vch.uhc.misc.Messages.MENU_MAIN_TITLE();
-    }
-
-    private String getTimeMenuTitle() {
-        return vch.uhc.misc.Messages.MENU_TIME_TITLE();
-    }
-
-    private String getRecipesMenuTitle() {
-        return vch.uhc.misc.Messages.MENU_RECIPES_TITLE();
-    }
-
     private static final int MENU_SIZE = 54;
-    private final Map<UUID, String> playerMenuContext = new HashMap<>();
-    private final Map<UUID, Map<Integer, String>> slotMapping = new HashMap<>(); // Maps visual slot to config key
-
-    public void openMainMenu(Player player) {
-        Inventory menu = Bukkit.createInventory(null, MENU_SIZE, Component.text(getMainMenuTitle()));
-
-        Settings settings = UHC.getPlugin().getSettings();
-        Map<Integer, String> mapping = new HashMap<>();
-        int slot = 0;
-
-        // === FIRST ROW: Basic Settings ===
-        mapping.put(slot, "gameMode");
-        menu.setItem(slot++, createMenuItem(
-                Material.NETHERITE_SWORD,
-                vch.uhc.misc.Messages.MENU_GAME_MODE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_GAME_MODE_CURRENT(settings.getGameMode().name()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_GAME_MODE_CLICK(),
-                        vch.uhc.misc.Messages.MENU_GAME_MODE_PVD(),
-                        vch.uhc.misc.Messages.MENU_GAME_MODE_PVP(),
-                        vch.uhc.misc.Messages.MENU_GAME_MODE_RESOURCE_RUSH()
-                )
-        ));
-
-        mapping.put(slot, "teamMode");
-        menu.setItem(slot++, createMenuItem(
-                Material.WHITE_BANNER,
-                vch.uhc.misc.Messages.MENU_TEAM_MODE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_MODE_CURRENT(settings.getTeamMode().name()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_TEAM_MODE_CLICK(),
-                        vch.uhc.misc.Messages.MENU_TEAM_MODE_AUTO(),
-                        vch.uhc.misc.Messages.MENU_TEAM_MODE_MANUAL(),
-                        vch.uhc.misc.Messages.MENU_TEAM_MODE_IN_GAME()
-                )
-        ));
-
-        // Team Size (always visible)
-        mapping.put(slot, "teamSize");
-        menu.setItem(slot++, createMenuItem(
-                Material.IRON_HELMET,
-                vch.uhc.misc.Messages.MENU_TEAM_SIZE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_CURRENT(settings.getTeamSize()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        mapping.put(slot, "playerLives");
-        menu.setItem(slot++, createMenuItem(
-                Material.TOTEM_OF_UNDYING,
-                vch.uhc.misc.Messages.MENU_PLAYER_LIVES(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_PLAYER_LIVES_CURRENT(settings.getPlayerLives()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_PLAYER_LIVES_LEFT(),
-                        vch.uhc.misc.Messages.MENU_PLAYER_LIVES_RIGHT()
-                )
-        ));
-
-        mapping.put(slot, "eliminationMode");
-        menu.setItem(slot++, createMenuItem(
-                Material.SKELETON_SKULL,
-                vch.uhc.misc.Messages.MENU_ELIMINATION_MODE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_ELIMINATION_MODE_DESC(),
-                        settings.getEliminationMode() == EliminationMode.SPECTATOR
-                        ? vch.uhc.misc.Messages.MENU_ELIMINATION_MODE_SPECTATOR()
-                        : vch.uhc.misc.Messages.MENU_ELIMINATION_MODE_KICK(),
-                        "",
-                        vch.uhc.misc.Messages.MENU_ELIMINATION_MODE_CLICK()
-                )
-        ));
-
-        mapping.put(slot, "skinShuffle");
-        menu.setItem(slot++, createMenuItem(
-                Material.ARMOR_STAND,
-                vch.uhc.misc.Messages.MENU_SKIN_SHUFFLE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_STATUS(settings.isSkinShuffleEnabled()
-                                ? vch.uhc.misc.Messages.MENU_ENABLED() : vch.uhc.misc.Messages.MENU_DISABLED()),
-                        vch.uhc.misc.Messages.MENU_SKIN_SHUFFLE_INTERVAL(
-                                settings.getSkinShuffleHours(),
-                                settings.getSkinShuffleMinutes(),
-                                settings.getSkinShuffleSeconds()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_CLICK_TO_CONFIGURE()
-                )
-        ));
-
-        mapping.put(8, "language");
-        menu.setItem(8, createMenuItem(
-                Material.WRITABLE_BOOK,
-                vch.uhc.misc.Messages.MENU_LANGUAGE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_LANGUAGE_CURRENT(settings.getLanguage()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_LANGUAGE_CLICK()
-                )
-        ));
-
-        // Teams Manager (only for MANUAL mode)
-        if (settings.getTeamMode() == vch.uhc.misc.enums.TeamMode.MANUAL) {
-            mapping.put(slot, "teams");
-            menu.setItem(slot++, createMenuItem(
-                    Material.WHITE_BANNER,
-                    vch.uhc.misc.Messages.MENU_TEAMS(),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.MENU_TEAMS_DESC(),
-                            vch.uhc.misc.Messages.MENU_TEAMS_MODE(settings.getTeamMode().name()),
-                            "",
-                            vch.uhc.misc.Messages.MENU_TEAMS_CLICK_TO_MANAGE()
-                    )
-            ));
-        }
-
-        // === SECOND ROW: World Settings ===
-        slot = 9;
-        mapping.put(slot, "maxWorldSize");
-        menu.setItem(slot++, createMenuItem(
-                Material.GRASS_BLOCK,
-                vch.uhc.misc.Messages.MENU_MAX_WORLD_SIZE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_MAX_WORLD_SIZE_CURRENT(settings.getMaxWorldSize()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_MAX_WORLD_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_MAX_WORLD_SIZE_RIGHT()
-                )
-        ));
-
-        mapping.put(slot, "minWorldSize");
-        menu.setItem(slot++, createMenuItem(
-                Material.BEDROCK,
-                vch.uhc.misc.Messages.MENU_MIN_WORLD_SIZE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_MIN_WORLD_SIZE_CURRENT(settings.getMinWorldSize()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_MIN_WORLD_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_MIN_WORLD_SIZE_RIGHT()
-                )
-        ));
-
-        mapping.put(slot, "borderType");
-        menu.setItem(slot++, createMenuItem(
-                Material.RED_STAINED_GLASS,
-                vch.uhc.misc.Messages.MENU_GRADUAL_BORDER(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_GRADUAL_BORDER_DESC(),
-                        switch (settings.getBorderType()) {
-                    case NONE ->
-                        vch.uhc.misc.Messages.MENU_GRADUAL_BORDER_NONE();
-                    case GRADUAL ->
-                        vch.uhc.misc.Messages.MENU_GRADUAL_BORDER_GRADUAL();
-                    case INSTANT ->
-                        vch.uhc.misc.Messages.MENU_GRADUAL_BORDER_INSTANT();
-                    case THRESHOLD ->
-                        vch.uhc.misc.Messages.MENU_GRADUAL_BORDER_THRESHOLD();
-                },
-                        "",
-                        vch.uhc.misc.Messages.MENU_CLICK_TO_CHANGE()
-                )
-        ));
-
-        // === THIRD ROW: Time Settings ===
-        slot = 18;
-        mapping.put(slot, "gameTime");
-        menu.setItem(slot++, createMenuItem(
-                Material.CLOCK,
-                vch.uhc.misc.Messages.MENU_GAME_TIME(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_GAME_TIME_CURRENT(
-                                settings.getGameHours(),
-                                settings.getGameMinutes(),
-                                settings.getGameSeconds()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_GAME_TIME_CLICK()
-                )
-        ));
-
-        mapping.put(slot, "agreementTime");
-        menu.setItem(slot++, createMenuItem(
-                Material.PAPER,
-                vch.uhc.misc.Messages.MENU_AGREEMENT_TIME(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_AGREEMENT_TIME_CURRENT(
-                                settings.getAgreementHours(),
-                                settings.getAgreementMinutes(),
-                                settings.getAgreementSeconds()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_AGREEMENT_TIME_CLICK()
-                )
-        ));
-
-        // Border Time - Conditional on BorderType
-        if (settings.getBorderType() == vch.uhc.misc.enums.BorderType.THRESHOLD) {
-            mapping.put(slot, "thresholdStart");
-            menu.setItem(slot++, createMenuItem(
-                    Material.LIME_DYE,
-                    vch.uhc.misc.Messages.MENU_THRESHOLD_START_TIME(),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.MENU_THRESHOLD_START_TIME_CURRENT(
-                                    settings.getThresholdStartHours(),
-                                    settings.getThresholdStartMinutes(),
-                                    settings.getThresholdStartSeconds()),
-                            "",
-                            vch.uhc.misc.Messages.MENU_THRESHOLD_START_TIME_CLICK()
-                    )
-            ));
-
-            mapping.put(slot, "thresholdEnd");
-            menu.setItem(slot++, createMenuItem(
-                    Material.RED_DYE,
-                    vch.uhc.misc.Messages.MENU_THRESHOLD_END_TIME(),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.MENU_THRESHOLD_END_TIME_CURRENT(
-                                    settings.getThresholdEndHours(),
-                                    settings.getThresholdEndMinutes(),
-                                    settings.getThresholdEndSeconds()),
-                            "",
-                            vch.uhc.misc.Messages.MENU_THRESHOLD_END_TIME_CLICK()
-                    )
-            ));
-        } else if (settings.getBorderType() != vch.uhc.misc.enums.BorderType.NONE) {
-            mapping.put(slot, "minBorderTime");
-            menu.setItem(slot++, createMenuItem(
-                    Material.LAVA_BUCKET,
-                    vch.uhc.misc.Messages.MENU_MIN_BORDER_TIME(),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.MENU_MIN_BORDER_TIME_CURRENT(
-                                    settings.getMinWorldBorderHours(),
-                                    settings.getMinWorldBorderMinutes(),
-                                    settings.getMinWorldBorderSeconds()),
-                            "",
-                            vch.uhc.misc.Messages.MENU_MIN_BORDER_TIME_CLICK()
-                    )
-            ));
-        }
-
-        // Max Team Time (only for IN_GAME mode)
-        if (settings.getTeamMode() == vch.uhc.misc.enums.TeamMode.IN_GAME) {
-            mapping.put(slot, "maxTeamTime");
-            menu.setItem(slot++, createMenuItem(
-                    Material.NAME_TAG,
-                    vch.uhc.misc.Messages.MENU_MAX_TEAM_TIME(),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.MENU_MAX_TEAM_TIME_CURRENT(
-                                    settings.getMaxTeamInGameHours(),
-                                    settings.getMaxTeamInGameMinutes(),
-                                    settings.getMaxTeamInGameSeconds()),
-                            "",
-                            vch.uhc.misc.Messages.MENU_CLICK_TO_CONFIGURE()
-                    )
-            ));
-        }
-
-        // End Portal Time (only for PVD mode)
-        if (settings.getGameMode() == GameMode.PVD) {
-            mapping.put(slot, "endPortalTime");
-            menu.setItem(slot++, createMenuItem(
-                    Material.END_PORTAL_FRAME,
-                    vch.uhc.misc.Messages.MENU_END_PORTAL_TIME(),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.MENU_CURRENT_SIMPLE()
-                            + settings.getEndPortalHours() + "h "
-                            + settings.getEndPortalMinutes() + "m "
-                            + settings.getEndPortalSeconds() + "s",
-                            "",
-                            vch.uhc.misc.Messages.MENU_CLICK_TO_CONFIGURE()
-                    )
-            ));
-        }
-
-        // === FOURTH ROW: Special Features ===
-        slot = 27;
-        mapping.put(slot, "shulker");
-        menu.setItem(slot++, createMenuItem(
-                Material.SHULKER_BOX,
-                vch.uhc.misc.Messages.MENU_SHULKER_SPAWN(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_STATUS(settings.isShulkerEnabled()
-                                ? vch.uhc.misc.Messages.MENU_ENABLED() : vch.uhc.misc.Messages.MENU_DISABLED()),
-                        vch.uhc.misc.Messages.MENU_TIME_SIMPLE()
-                        + settings.getShulkerHours() + "h "
-                        + settings.getShulkerMinutes() + "m "
-                        + settings.getShulkerSeconds() + "s",
-                        "",
-                        vch.uhc.misc.Messages.MENU_CLICK_TO_CONFIGURE()
-                )
-        ));
-
-        mapping.put(slot, "locatorBar");
-        menu.setItem(slot++, createMenuItem(
-                Material.RECOVERY_COMPASS,
-                vch.uhc.misc.Messages.MENU_LOCATOR_BAR_TIME(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_LOCATOR_BAR_DESC(),
-                        vch.uhc.misc.Messages.MENU_CURRENT_SIMPLE()
-                        + settings.getLocatorBarHours() + "h "
-                        + settings.getLocatorBarMinutes() + "m "
-                        + settings.getLocatorBarSeconds() + "s",
-                        vch.uhc.misc.Messages.MENU_STATUS(settings.isLocatorBarEnabled()
-                                ? vch.uhc.misc.Messages.MENU_ENABLED() : vch.uhc.misc.Messages.MENU_DISABLED()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_CLICK_TO_CONFIGURE()
-                )
-        ));
-
-        mapping.put(slot, "playerBuffs");
-        menu.setItem(slot++, createMenuItem(
-                Material.ENCHANTED_GOLDEN_APPLE,
-                vch.uhc.misc.Messages.MENU_PLAYER_BUFFS(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_STATUS(settings.isBuffsEnabled()
-                                ? vch.uhc.misc.Messages.MENU_ENABLED() : vch.uhc.misc.Messages.MENU_DISABLED()),
-                        vch.uhc.misc.Messages.MENU_TIME(
-                                settings.getBuffsHours(),
-                                settings.getBuffsMinutes(),
-                                settings.getBuffsSeconds()),
-                        vch.uhc.misc.Messages.MENU_PLAYER_BUFFS_EXTRA_HEARTS((int) settings.getExtraHearts()),
-                        vch.uhc.misc.Messages.MENU_PLAYER_BUFFS_MAX_HEALTH((int) settings.getMaxHealth()),
-                        vch.uhc.misc.Messages.MENU_PLAYER_BUFFS_RESISTANCE(),
-                        "",
-                        vch.uhc.misc.Messages.MENU_CLICK_TO_CONFIGURE()
-                )
-        ));
-
-        mapping.put(slot, "recipes");
-        menu.setItem(slot++, createMenuItem(
-                Material.CRAFTING_TABLE,
-                vch.uhc.misc.Messages.MENU_CUSTOM_RECIPES(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_CLICK_TO_VIEW(),
-                        vch.uhc.misc.Messages.MENU_CUSTOM_RECIPES_DESC()
-                )
-        ));
-
-        mapping.put(slot, "stats");
-        menu.setItem(slot++, createMenuItem(
-                Material.WRITABLE_BOOK,
-                vch.uhc.misc.Messages.MENU_VIEW_STATS(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_VIEW_STATS_DESC(),
-                        vch.uhc.misc.Messages.MENU_CURRENT_GAME_STATS()
-                )
-        ));
-
-        // === BOTTOM ROW: Game Controls ===
-        mapping.put(36, "startGame");
-        menu.setItem(36, createMenuItem(
-                Material.LIME_WOOL,
-                vch.uhc.misc.Messages.MENU_START_GAME(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_START_GAME_DESC().split("\n"))
-        ));
-
-        mapping.put(37, "pauseGame");
-        menu.setItem(37, createMenuItem(
-                Material.YELLOW_WOOL,
-                vch.uhc.misc.Messages.MENU_PAUSE_GAME(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_PAUSE_GAME_DESC().split("\n"))
-        ));
-
-        mapping.put(38, "resumeGame");
-        menu.setItem(38, createMenuItem(
-                Material.ORANGE_WOOL,
-                vch.uhc.misc.Messages.MENU_RESUME_GAME(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_RESUME_GAME_DESC().split("\n"))
-        ));
-
-        mapping.put(39, "cancelGame");
-        menu.setItem(39, createMenuItem(
-                Material.RED_WOOL,
-                vch.uhc.misc.Messages.MENU_CANCEL_GAME(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_CANCEL_GAME_DESC().split("\n"))
-        ));
-
-        // Backup controls
-        mapping.put(40, "saveBackup");
-        menu.setItem(40, createMenuItem(
-                Material.WRITABLE_BOOK,
-                vch.uhc.misc.Messages.MENU_BACKUP_SAVE(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_BACKUP_SAVE_DESC().split("\\n"))
-        ));
-
-        mapping.put(41, "loadBackup");
-        menu.setItem(41, createMenuItem(
-                Material.ENCHANTED_BOOK,
-                vch.uhc.misc.Messages.MENU_BACKUP_LOAD(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_BACKUP_LOAD_DESC().split("\\n"))
-        ));
-
-        mapping.put(42, "clearBackup");
-        menu.setItem(42, createMenuItem(
-                Material.LAVA_BUCKET,
-                vch.uhc.misc.Messages.MENU_BACKUP_CLEAR(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_BACKUP_CLEAR_DESC().split("\\n"))
-        ));
-
-        mapping.put(45, "saveConfig");
-        menu.setItem(45, createMenuItem(
-                Material.EMERALD,
-                vch.uhc.misc.Messages.MENU_SAVE_CONFIG(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_SAVE_ALL_CHANGES()
-                )
-        ));
-
-        mapping.put(46, "loadConfig");
-        menu.setItem(46, createMenuItem(
-                Material.KNOWLEDGE_BOOK,
-                vch.uhc.misc.Messages.MENU_LOAD_CONFIG(),
-                Arrays.asList(vch.uhc.misc.Messages.MENU_LOAD_CONFIG_DESC().split("\n"))
-        ));
-
-        mapping.put(47, "closeMenu");
-        menu.setItem(47, createMenuItem(
-                Material.BARRIER,
-                vch.uhc.misc.Messages.MENU_CLOSE(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_CLOSE_MENU()
-                )
-        ));
-
-        // Store mapping for this player
-        slotMapping.put(player.getUniqueId(), mapping);
-        playerMenuContext.remove(player.getUniqueId());
-        player.openInventory(menu);
-    }
-
-    public void openTimeMenu(Player player, String timeType) {
-        Inventory menu = Bukkit.createInventory(null, 27, Component.text(getTimeMenuTitle() + timeType));
-
-        Settings settings = UHC.getPlugin().getSettings();
-        int hours = 0, minutes = 0, seconds = 0;
-        boolean hasEnabled = false;
-        boolean enabled = false;
-
-        switch (timeType) {
-            case "Game" -> {
-                hours = settings.getGameHours();
-                minutes = settings.getGameMinutes();
-                seconds = settings.getGameSeconds();
-            }
-            case "Agreement" -> {
-                hours = settings.getAgreementHours();
-                minutes = settings.getAgreementMinutes();
-                seconds = settings.getAgreementSeconds();
-            }
-            case "Min Border" -> {
-                hours = settings.getMinWorldBorderHours();
-                minutes = settings.getMinWorldBorderMinutes();
-                seconds = settings.getMinWorldBorderSeconds();
-            }
-            case "Threshold Start" -> {
-                hours = settings.getThresholdStartHours();
-                minutes = settings.getThresholdStartMinutes();
-                seconds = settings.getThresholdStartSeconds();
-            }
-            case "Threshold End" -> {
-                hours = settings.getThresholdEndHours();
-                minutes = settings.getThresholdEndMinutes();
-                seconds = settings.getThresholdEndSeconds();
-            }
-            case "Max Teams" -> {
-                hours = settings.getMaxTeamInGameHours();
-                minutes = settings.getMaxTeamInGameMinutes();
-                seconds = settings.getMaxTeamInGameSeconds();
-            }
-            case "End Portal" -> {
-                hours = settings.getEndPortalHours();
-                minutes = settings.getEndPortalMinutes();
-                seconds = settings.getEndPortalSeconds();
-            }
-            case "Locator Bar" -> {
-                hours = settings.getLocatorBarHours();
-                minutes = settings.getLocatorBarMinutes();
-                seconds = settings.getLocatorBarSeconds();
-                hasEnabled = true;
-                enabled = settings.isLocatorBarEnabled();
-            }
-            case "Buffs" -> {
-                hours = settings.getBuffsHours();
-                minutes = settings.getBuffsMinutes();
-                seconds = settings.getBuffsSeconds();
-                hasEnabled = true;
-                enabled = settings.isBuffsEnabled();
-            }
-            case "Shulker" -> {
-                hours = settings.getShulkerHours();
-                minutes = settings.getShulkerMinutes();
-                seconds = settings.getShulkerSeconds();
-                hasEnabled = true;
-                enabled = settings.isShulkerEnabled();
-            }
-            case "Skin Shuffle" -> {
-                hours = settings.getSkinShuffleHours();
-                minutes = settings.getSkinShuffleMinutes();
-                seconds = settings.getSkinShuffleSeconds();
-                hasEnabled = true;
-                enabled = settings.isSkinShuffleEnabled();
-            }
-        }
-
-        menu.setItem(11, createMenuItem(
-                Material.REDSTONE,
-                vch.uhc.misc.Messages.MENU_TIME_HOURS(hours),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        menu.setItem(13, createMenuItem(
-                Material.GLOWSTONE_DUST,
-                vch.uhc.misc.Messages.MENU_TIME_MINUTES(minutes),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        menu.setItem(15, createMenuItem(
-                Material.GUNPOWDER,
-                vch.uhc.misc.Messages.MENU_TIME_SECONDS(seconds),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        if (hasEnabled) {
-            menu.setItem(22, createMenuItem(
-                    enabled ? Material.LIME_DYE : Material.GRAY_DYE,
-                    (enabled ? vch.uhc.misc.Messages.MENU_ENABLED() : vch.uhc.misc.Messages.MENU_DISABLED()),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.MENU_CLICK_TO_TOGGLE(enabled
-                                    ? vch.uhc.misc.Messages.MENU_DISABLE() : vch.uhc.misc.Messages.MENU_ENABLE())
-                    )
-            ));
-        }
-
-        menu.setItem(18, createMenuItem(
-                Material.ARROW,
-                vch.uhc.misc.Messages.MENU_BACK(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_BACK_TO_MAIN()
-                )
-        ));
-
-        playerMenuContext.put(player.getUniqueId(), "TIME:" + timeType);
-        player.openInventory(menu);
-    }
-
-    public void openRecipesMenu(Player player) {
-        Inventory menu = Bukkit.createInventory(null, 54, Component.text(getRecipesMenuTitle()));
-
-        Settings settings = UHC.getPlugin().getSettings();
-        List<BaseItem> items = settings.getItems();
-
-        int slot = 10;
-        for (BaseItem item : items) {
-            menu.setItem(slot, createMenuItem(
-                    item.getItemStack().getType(),
-                    "\u00a7b" + item.getName(),
-                    Arrays.asList(
-                            vch.uhc.misc.Messages.INFO_STATUS() + (item.isEnabled()
-                            ? vch.uhc.misc.Messages.INFO_ENABLED() : vch.uhc.misc.Messages.INFO_DISABLED()),
-                            "",
-                            vch.uhc.misc.Messages.INFO_CLICK_TO_TOGGLE(item.isEnabled() ? vch.uhc.misc.Messages.MENU_DISABLE() : vch.uhc.misc.Messages.MENU_ENABLE())
-                    )
-            ));
-            slot++;
-            if (slot % 9 == 8) {
-                slot += 2;
-            }
-        }
-
-        menu.setItem(49, createMenuItem(
-                Material.ARROW,
-                vch.uhc.misc.Messages.INFO_BACK(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.INFO_BACK_DESC()
-                )
-        ));
-
-        playerMenuContext.put(player.getUniqueId(), "RECIPES");
-        player.openInventory(menu);
-    }
-
-    public void openBuffsMenu(Player player) {
-        Inventory menu = Bukkit.createInventory(null, 54, Component.text(vch.uhc.misc.Messages.MENU_PLAYER_BUFFS()));
-
-        Settings settings = UHC.getPlugin().getSettings();
-
-        menu.setItem(10, createMenuItem(
-                Material.REDSTONE,
-                vch.uhc.misc.Messages.MENU_TIME_HOURS(settings.getBuffsHours()),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        menu.setItem(12, createMenuItem(
-                Material.GLOWSTONE_DUST,
-                vch.uhc.misc.Messages.MENU_TIME_MINUTES(settings.getBuffsMinutes()),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        menu.setItem(14, createMenuItem(
-                Material.GUNPOWDER,
-                vch.uhc.misc.Messages.MENU_TIME_SECONDS(settings.getBuffsSeconds()),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        menu.setItem(16, createMenuItem(
-                settings.isBuffsEnabled() ? Material.LIME_DYE : Material.GRAY_DYE,
-                settings.isBuffsEnabled() ? vch.uhc.misc.Messages.MENU_ENABLED() : vch.uhc.misc.Messages.MENU_DISABLED(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_CLICK_TO_TOGGLE(settings.isBuffsEnabled()
-                                ? vch.uhc.misc.Messages.MENU_DISABLE() : vch.uhc.misc.Messages.MENU_ENABLE())
-                )
-        ));
-
-        menu.setItem(21, createMenuItem(
-                Material.GOLDEN_APPLE,
-                vch.uhc.misc.Messages.MENU_PLAYER_BUFFS_EXTRA_HEARTS_CONFIG(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_PLAYER_BUFFS_EXTRA_HEARTS_DESC((int) settings.getExtraHearts()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        menu.setItem(23, createMenuItem(
-                Material.ENCHANTED_GOLDEN_APPLE,
-                vch.uhc.misc.Messages.MENU_PLAYER_BUFFS_MAX_HEALTH_CONFIG(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_PLAYER_BUFFS_MAX_HEALTH_DESC((int) settings.getMaxHealth()),
-                        "",
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_LEFT(),
-                        vch.uhc.misc.Messages.MENU_TEAM_SIZE_RIGHT()
-                )
-        ));
-
-        menu.setItem(49, createMenuItem(
-                Material.ARROW,
-                vch.uhc.misc.Messages.MENU_BACK(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_BACK_TO_MAIN()
-                )
-        ));
-
-        playerMenuContext.put(player.getUniqueId(), "BUFFS");
-        player.openInventory(menu);
-    }
-
-    public void openTeamsMenu(Player player) {
-        Inventory menu = Bukkit.createInventory(null, 54, Component.text(vch.uhc.misc.Messages.MENU_TEAMS_TITLE()));
-
-        List<UHCTeam> teams = UHC.getPlugin().getTeamManager().getTeams();
-
-        // Create Team button
-        menu.setItem(49, createMenuItem(
-                Material.LIME_DYE,
-                vch.uhc.misc.Messages.MENU_TEAMS_CREATE_TEAM(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_TEAMS_CREATE_TEAM_DESC()
-                )
-        ));
-
-        // Back button
-        menu.setItem(45, createMenuItem(
-                Material.ARROW,
-                vch.uhc.misc.Messages.MENU_BACK(),
-                Arrays.asList(
-                        vch.uhc.misc.Messages.MENU_BACK_TO_MAIN()
-                )
-        ));
-
-        // Display teams
-        if (teams.isEmpty()) {
-            menu.setItem(22, createMenuItem(
-                    Material.BARRIER,
-                    vch.uhc.misc.Messages.MENU_TEAMS_NO_TEAMS(),
-                    Arrays.asList()
-            ));
-        } else {
-            int slot = 10;
-            for (UHCTeam team : teams) {
-                if (slot >= 44 && slot != 49) {
-                    break;
-                }
-
-                List<String> lore = new java.util.ArrayList<>();
-                lore.add(vch.uhc.misc.Messages.MENU_TEAMS_MEMBERS(team.getMembers().size()));
-                lore.add("");
-
-                for (vch.uhc.models.UHCPlayer member : team.getMembers()) {
-                    String prefix = member == team.getLeader() ? "§6★ " : "§f  • ";
-                    lore.add(prefix + member.getName());
-                }
-
-                lore.add("");
-                lore.add(vch.uhc.misc.Messages.MENU_TEAMS_CLICK_TO_MANAGE());
-
-                menu.setItem(slot, createMenuItem(
-                        Material.PLAYER_HEAD,
-                        "§b" + team.getName(),
-                        lore
-                ));
-
-                slot++;
-                if (slot % 9 == 8) {
-                    slot += 2;
-                }
-            }
-        }
-
-        playerMenuContext.put(player.getUniqueId(), "TEAMS");
-        player.openInventory(menu);
+    private static final long CONFIRM_WINDOW_MS = 5000;
+
+    /** Main-menu actions that would break a running game if changed. */
+    private static final Set<String> LOCKED_IN_GAME = Set.of(
+            "gameMode", "teamMode", "teamSize", "playerLives",
+            "maxWorldSize", "minWorldSize", "borderType");
+
+    /** Slots used for paged lists (teams, players, members): 4 rows x 7. */
+    private static final int[] LIST_SLOTS = {
+        10, 11, 12, 13, 14, 15, 16,
+        19, 20, 21, 22, 23, 24, 25,
+        28, 29, 30, 31, 32, 33, 34,
+        37, 38, 39, 40, 41, 42, 43
+    };
+
+    /** Slots for team members in the team management menu: 2 rows x 7. */
+    private static final int[] MEMBER_SLOTS = {
+        28, 29, 30, 31, 32, 33, 34,
+        37, 38, 39, 40, 41, 42, 43
+    };
+
+    private final Map<UUID, Map<Integer, String>> slotMapping = new HashMap<>();
+    private final Map<UUID, String> pendingConfirm = new HashMap<>();
+    private final Map<UUID, Long> pendingConfirmTime = new HashMap<>();
+
+    // =====================================================================
+    // Helpers
+    // =====================================================================
+    private Inventory createMenu(int size, String title, String context) {
+        UHCMenuHolder holder = new UHCMenuHolder(context);
+        Inventory inventory = Bukkit.createInventory(holder, size,
+                LegacyComponentSerializer.legacySection().deserialize(title));
+        holder.setInventory(inventory);
+        return inventory;
     }
 
     private ItemStack createMenuItem(Material material, String name, List<String> lore) {
@@ -778,134 +86,972 @@ public class MenuManager {
         ItemMeta meta = item.getItemMeta();
 
         if (meta != null) {
-            meta.displayName(LegacyComponentSerializer.legacySection().deserialize(name));
-            meta.lore(lore.stream()
-                    .map(line -> LegacyComponentSerializer.legacySection().deserialize(line))
-                    .collect(java.util.stream.Collectors.toList()));
+            meta.displayName(noItalic(name));
+            List<Component> lines = new ArrayList<>();
+            for (String line : lore) {
+                // Lore entries may contain "\n" from the language files
+                for (String part : line.split("\n", -1)) {
+                    lines.add(noItalic(part));
+                }
+            }
+            meta.lore(lines);
+            meta.addItemFlags(ItemFlag.values());
             item.setItemMeta(meta);
         }
 
         return item;
     }
 
-    public void handleMenuClick(Player player, int slot, boolean leftClick, String menuTitle) {
-        Settings settings = UHC.getPlugin().getSettings();
-        String context = playerMenuContext.get(player.getUniqueId());
+    private Component noItalic(String legacy) {
+        return LegacyComponentSerializer.legacySection().deserialize(legacy)
+                .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    }
 
-        if (menuTitle.equals(getRecipesMenuTitle())) {
-            if (slot == 49) {
-                openMainMenu(player);
-                return;
+    private void fillEmpty(Inventory menu) {
+        ItemStack filler = createMenuItem(Material.GRAY_STAINED_GLASS_PANE, " ", List.of());
+        for (int i = 0; i < menu.getSize(); i++) {
+            if (menu.getItem(i) == null) {
+                menu.setItem(i, filler);
             }
-
-            List<BaseItem> items = settings.getItems();
-            int itemIndex = -1;
-            int checkSlot = 10;
-            for (int i = 0; i < items.size(); i++) {
-                if (checkSlot == slot) {
-                    itemIndex = i;
-                    break;
-                }
-                checkSlot++;
-                if (checkSlot % 9 == 8) {
-                    checkSlot += 2;
-                }
-            }
-
-            if (itemIndex >= 0 && itemIndex < items.size()) {
-                BaseItem item = items.get(itemIndex);
-                if (item.isEnabled()) {
-                    item.disable();
-                } else {
-                    item.enable();
-                }
-                openRecipesMenu(player);
-            }
-            return;
-        }
-
-        if (context != null && context.startsWith("TIME:")) {
-            String timeType = context.substring(5);
-            handleTimeMenuClick(player, slot, leftClick, timeType);
-            return;
-        }
-
-        if (context != null && context.equals("BUFFS")) {
-            handleBuffsMenuClick(player, slot, leftClick, settings);
-            return;
-        }
-
-        if (context != null && context.equals("TEAMS")) {
-            handleTeamsMenuClick(player, slot);
-            return;
-        }
-
-        if (context != null && context.startsWith("TEAM_MANAGE:")) {
-            String teamName = context.substring("TEAM_MANAGE:".length());
-            handleTeamManagementClick(player, slot, teamName);
-            return;
-        }
-
-        if (context != null && context.startsWith("PLAYER_SELECT:")) {
-            String teamName = context.substring("PLAYER_SELECT:".length());
-            handlePlayerSelectionClick(player, slot, teamName);
-            return;
-        }
-
-        if (menuTitle.equals(getMainMenuTitle())) {
-            handleMainMenuClick(player, slot, leftClick, settings);
         }
     }
 
-    private void handleMainMenuClick(Player player, int slot, boolean leftClick, Settings settings) {
-        // Get the mapping for this player
+    private boolean isGameActive() {
+        return UHC.getPlugin().getSettings().getGameState().isActive();
+    }
+
+    /** Adds the "locked" line to a lore if the setting is locked right now. */
+    private List<String> lockable(String action, List<String> lore) {
+        if (isGameActive() && LOCKED_IN_GAME.contains(action)) {
+            List<String> copy = new ArrayList<>(lore);
+            copy.add("");
+            copy.add(Messages.MENU_LOCKED());
+            return copy;
+        }
+        return lore;
+    }
+
+    /**
+     * Two-step confirmation for destructive actions. Returns true on the
+     * second click within {@link #CONFIRM_WINDOW_MS}.
+     */
+    private boolean confirm(Player player, String action) {
+        UUID uuid = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        if (action.equals(pendingConfirm.get(uuid)) && now - pendingConfirmTime.getOrDefault(uuid, 0L) <= CONFIRM_WINDOW_MS) {
+            pendingConfirm.remove(uuid);
+            pendingConfirmTime.remove(uuid);
+            return true;
+        }
+        pendingConfirm.put(uuid, action);
+        pendingConfirmTime.put(uuid, now);
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.8f);
+        return false;
+    }
+
+    private boolean isPendingConfirm(Player player, String action) {
+        UUID uuid = player.getUniqueId();
+        return action.equals(pendingConfirm.get(uuid))
+                && System.currentTimeMillis() - pendingConfirmTime.getOrDefault(uuid, 0L) <= CONFIRM_WINDOW_MS;
+    }
+
+    /** Shows a destructive button, switching to "confirm?" after the first click. */
+    private ItemStack confirmableItem(Player player, String action, Material material, String name, List<String> lore) {
+        if (isPendingConfirm(player, action)) {
+            return createMenuItem(Material.TNT, Messages.MENU_CONFIRM(), List.of(name, "", Messages.MENU_CONFIRM_LORE()));
+        }
+        return createMenuItem(material, name, lore);
+    }
+
+    private void click(Player player) {
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.2f);
+    }
+
+    private void deny(Player player, String message) {
+        player.sendMessage(message);
+        player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1.0f);
+    }
+
+    private static String formatTime(int totalSeconds) {
+        return String.format("%02d:%02d:%02d", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60);
+    }
+
+    private static String formatHms(int h, int m, int s) {
+        return h + "h " + m + "m " + s + "s";
+    }
+
+    private int slotIndex(int[] slots, int slot) {
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i] == slot) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private UHCTeam findTeam(String name) {
+        return UHC.getPlugin().getTeamManager().getTeams().stream()
+                .filter(t -> t.getName().equals(name))
+                .findFirst()
+                .orElse(null);
+    }
+
+    // =====================================================================
+    // Main menu
+    // =====================================================================
+    public void openMainMenu(Player player) {
+        Inventory menu = createMenu(MENU_SIZE, Messages.MENU_MAIN_TITLE(), "MAIN");
+
+        Settings settings = UHC.getPlugin().getSettings();
+        Map<Integer, String> mapping = new HashMap<>();
+
+        // === Row 1: Game rules ===
+        put(menu, mapping, 0, "gameMode", Material.NETHERITE_SWORD, Messages.MENU_GAME_MODE(), Arrays.asList(
+                Messages.MENU_GAME_MODE_CURRENT(settings.getGameMode().name()),
+                "",
+                Messages.MENU_GAME_MODE_CLICK(),
+                Messages.MENU_GAME_MODE_PVD(),
+                Messages.MENU_GAME_MODE_PVP(),
+                Messages.MENU_GAME_MODE_RESOURCE_RUSH()));
+
+        put(menu, mapping, 1, "teamMode", Material.WHITE_BANNER, Messages.MENU_TEAM_MODE(), Arrays.asList(
+                Messages.MENU_TEAM_MODE_CURRENT(settings.getTeamMode().name()),
+                "",
+                Messages.MENU_TEAM_MODE_CLICK(),
+                Messages.MENU_TEAM_MODE_AUTO(),
+                Messages.MENU_TEAM_MODE_MANUAL(),
+                Messages.MENU_TEAM_MODE_IN_GAME()));
+
+        put(menu, mapping, 2, "teamSize", Material.IRON_HELMET, Messages.MENU_TEAM_SIZE(), Arrays.asList(
+                Messages.MENU_TEAM_SIZE_CURRENT(settings.getTeamSize()),
+                "",
+                Messages.MENU_TEAM_SIZE_LEFT(),
+                Messages.MENU_TEAM_SIZE_RIGHT()));
+
+        put(menu, mapping, 3, "playerLives", Material.TOTEM_OF_UNDYING, Messages.MENU_PLAYER_LIVES(), Arrays.asList(
+                Messages.MENU_PLAYER_LIVES_CURRENT(settings.getPlayerLives()),
+                "",
+                Messages.MENU_PLAYER_LIVES_LEFT(),
+                Messages.MENU_PLAYER_LIVES_RIGHT()));
+
+        put(menu, mapping, 4, "eliminationMode", Material.SKELETON_SKULL, Messages.MENU_ELIMINATION_MODE(), Arrays.asList(
+                Messages.MENU_ELIMINATION_MODE_DESC(),
+                settings.getEliminationMode() == EliminationMode.SPECTATOR
+                ? Messages.MENU_ELIMINATION_MODE_SPECTATOR()
+                : Messages.MENU_ELIMINATION_MODE_KICK(),
+                "",
+                Messages.MENU_ELIMINATION_MODE_CLICK()));
+
+        put(menu, mapping, 5, "skinShuffle", Material.ARMOR_STAND, Messages.MENU_SKIN_SHUFFLE(), Arrays.asList(
+                Messages.MENU_STATUS(settings.isSkinShuffleEnabled() ? Messages.MENU_ENABLED() : Messages.MENU_DISABLED()),
+                Messages.MENU_SKIN_SHUFFLE_INTERVAL(settings.getSkinShuffleHours(), settings.getSkinShuffleMinutes(), settings.getSkinShuffleSeconds()),
+                "",
+                Messages.MENU_CLICK_TO_CONFIGURE()));
+
+        if (settings.getTeamMode() == TeamMode.MANUAL) {
+            put(menu, mapping, 6, "teams", Material.CYAN_BANNER, Messages.MENU_TEAMS(), Arrays.asList(
+                    Messages.MENU_TEAMS_DESC(),
+                    Messages.INFO_TEAMS_COUNT(UHC.getPlugin().getTeamManager().getTeams().size()),
+                    "",
+                    Messages.MENU_TEAMS_CLICK_TO_MANAGE()));
+        }
+
+        put(menu, mapping, 8, "language", Material.WRITABLE_BOOK, Messages.MENU_LANGUAGE(), Arrays.asList(
+                Messages.MENU_LANGUAGE_CURRENT(settings.getLanguage()),
+                "",
+                Messages.MENU_LANGUAGE_CLICK()));
+
+        // === Row 2: World ===
+        put(menu, mapping, 9, "maxWorldSize", Material.GRASS_BLOCK, Messages.MENU_MAX_WORLD_SIZE(), Arrays.asList(
+                Messages.MENU_MAX_WORLD_SIZE_CURRENT(settings.getMaxWorldSize()),
+                "",
+                Messages.MENU_MAX_WORLD_SIZE_LEFT(),
+                Messages.MENU_MAX_WORLD_SIZE_RIGHT(),
+                Messages.MENU_SHIFT_HINT(500)));
+
+        put(menu, mapping, 10, "minWorldSize", Material.BEDROCK, Messages.MENU_MIN_WORLD_SIZE(), Arrays.asList(
+                Messages.MENU_MIN_WORLD_SIZE_CURRENT(settings.getMinWorldSize()),
+                "",
+                Messages.MENU_MIN_WORLD_SIZE_LEFT(),
+                Messages.MENU_MIN_WORLD_SIZE_RIGHT(),
+                Messages.MENU_SHIFT_HINT(500)));
+
+        put(menu, mapping, 11, "borderType", Material.RED_STAINED_GLASS, Messages.MENU_GRADUAL_BORDER(), Arrays.asList(
+                Messages.MENU_GRADUAL_BORDER_DESC(),
+                switch (settings.getBorderType()) {
+            case NONE ->
+                Messages.MENU_GRADUAL_BORDER_NONE();
+            case GRADUAL ->
+                Messages.MENU_GRADUAL_BORDER_GRADUAL();
+            case INSTANT ->
+                Messages.MENU_GRADUAL_BORDER_INSTANT();
+            case THRESHOLD ->
+                Messages.MENU_GRADUAL_BORDER_THRESHOLD();
+        },
+                "",
+                Messages.MENU_CLICK_TO_CHANGE()));
+
+        // === Row 3: Timers ===
+        int slot = 18;
+        put(menu, mapping, slot++, "gameTime", Material.CLOCK, Messages.MENU_GAME_TIME(), Arrays.asList(
+                Messages.MENU_GAME_TIME_CURRENT(settings.getGameHours(), settings.getGameMinutes(), settings.getGameSeconds()),
+                "",
+                Messages.MENU_GAME_TIME_CLICK()));
+
+        put(menu, mapping, slot++, "agreementTime", Material.PAPER, Messages.MENU_AGREEMENT_TIME(), Arrays.asList(
+                Messages.MENU_AGREEMENT_TIME_CURRENT(settings.getAgreementHours(), settings.getAgreementMinutes(), settings.getAgreementSeconds()),
+                "",
+                Messages.MENU_AGREEMENT_TIME_CLICK()));
+
+        if (settings.getBorderType() == BorderType.THRESHOLD) {
+            put(menu, mapping, slot++, "thresholdStart", Material.LIME_DYE, Messages.MENU_THRESHOLD_START_TIME(), Arrays.asList(
+                    Messages.MENU_THRESHOLD_START_TIME_CURRENT(settings.getThresholdStartHours(), settings.getThresholdStartMinutes(), settings.getThresholdStartSeconds()),
+                    "",
+                    Messages.MENU_THRESHOLD_START_TIME_CLICK()));
+            put(menu, mapping, slot++, "thresholdEnd", Material.RED_DYE, Messages.MENU_THRESHOLD_END_TIME(), Arrays.asList(
+                    Messages.MENU_THRESHOLD_END_TIME_CURRENT(settings.getThresholdEndHours(), settings.getThresholdEndMinutes(), settings.getThresholdEndSeconds()),
+                    "",
+                    Messages.MENU_THRESHOLD_END_TIME_CLICK()));
+        } else if (settings.getBorderType() == BorderType.GRADUAL || settings.getBorderType() == BorderType.INSTANT) {
+            put(menu, mapping, slot++, "minBorderTime", Material.LAVA_BUCKET, Messages.MENU_MIN_BORDER_TIME(), Arrays.asList(
+                    Messages.MENU_MIN_BORDER_TIME_CURRENT(settings.getMinWorldBorderHours(), settings.getMinWorldBorderMinutes(), settings.getMinWorldBorderSeconds()),
+                    Messages.MENU_MIN_BORDER_TIME_HINT(),
+                    "",
+                    Messages.MENU_MIN_BORDER_TIME_CLICK()));
+        }
+
+        if (settings.getTeamMode() == TeamMode.IN_GAME) {
+            put(menu, mapping, slot++, "maxTeamTime", Material.NAME_TAG, Messages.MENU_MAX_TEAM_TIME(), Arrays.asList(
+                    Messages.MENU_MAX_TEAM_TIME_CURRENT(settings.getMaxTeamInGameHours(), settings.getMaxTeamInGameMinutes(), settings.getMaxTeamInGameSeconds()),
+                    "",
+                    Messages.MENU_CLICK_TO_CONFIGURE()));
+        }
+
+        if (settings.getGameMode() == GameMode.PVD) {
+            put(menu, mapping, slot++, "endPortalTime", Material.END_PORTAL_FRAME, Messages.MENU_END_PORTAL_TIME(), Arrays.asList(
+                    Messages.MENU_CURRENT_SIMPLE() + formatHms(settings.getEndPortalHours(), settings.getEndPortalMinutes(), settings.getEndPortalSeconds()),
+                    "",
+                    Messages.MENU_CLICK_TO_CONFIGURE()));
+        }
+
+        // === Row 4: Features ===
+        slot = 27;
+        if (settings.getGameMode() == GameMode.PVD) {
+            put(menu, mapping, slot++, "shulker", Material.SHULKER_BOX, Messages.MENU_SHULKER_SPAWN(), Arrays.asList(
+                    Messages.MENU_STATUS(settings.isShulkerEnabled() ? Messages.MENU_ENABLED() : Messages.MENU_DISABLED()),
+                    Messages.MENU_TIME_SIMPLE() + formatHms(settings.getShulkerHours(), settings.getShulkerMinutes(), settings.getShulkerSeconds()),
+                    "",
+                    Messages.MENU_CLICK_TO_CONFIGURE()));
+        }
+
+        if (settings.getGameMode() != GameMode.RESOURCE_RUSH) {
+            put(menu, mapping, slot++, "locatorBar", Material.RECOVERY_COMPASS, Messages.MENU_LOCATOR_BAR_TIME(), Arrays.asList(
+                    Messages.MENU_LOCATOR_BAR_DESC(),
+                    Messages.MENU_CURRENT_SIMPLE() + formatHms(settings.getLocatorBarHours(), settings.getLocatorBarMinutes(), settings.getLocatorBarSeconds()),
+                    Messages.MENU_STATUS(settings.isLocatorBarEnabled() ? Messages.MENU_ENABLED() : Messages.MENU_DISABLED()),
+                    "",
+                    Messages.MENU_CLICK_TO_CONFIGURE()));
+        }
+
+        put(menu, mapping, slot++, "playerBuffs", Material.ENCHANTED_GOLDEN_APPLE, Messages.MENU_PLAYER_BUFFS(), Arrays.asList(
+                Messages.MENU_STATUS(settings.isBuffsEnabled() ? Messages.MENU_ENABLED() : Messages.MENU_DISABLED()),
+                Messages.MENU_TIME(settings.getBuffsHours(), settings.getBuffsMinutes(), settings.getBuffsSeconds()),
+                Messages.MENU_PLAYER_BUFFS_EXTRA_HEARTS((int) settings.getExtraHearts()),
+                Messages.MENU_PLAYER_BUFFS_MAX_HEALTH((int) settings.getMaxHealth()),
+                Messages.MENU_PLAYER_BUFFS_RESISTANCE(),
+                "",
+                Messages.MENU_CLICK_TO_CONFIGURE()));
+
+        put(menu, mapping, slot++, "recipes", Material.CRAFTING_TABLE, Messages.MENU_CUSTOM_RECIPES(), Arrays.asList(
+                Messages.MENU_CLICK_TO_VIEW(),
+                Messages.MENU_CUSTOM_RECIPES_DESC()));
+
+        put(menu, mapping, slot++, "stats", Material.BOOK, Messages.MENU_VIEW_STATS(), Arrays.asList(
+                Messages.MENU_VIEW_STATS_DESC(),
+                Messages.MENU_CURRENT_GAME_STATS()));
+
+        // === Row 5: Configuration file ===
+        put(menu, mapping, 36, "loadConfig", Material.KNOWLEDGE_BOOK, Messages.MENU_RELOAD_CONFIG(),
+                List.of(Messages.MENU_RELOAD_CONFIG_DESC()));
+        put(menu, mapping, 44, "closeMenu", Material.BARRIER, Messages.MENU_CLOSE(), List.of(Messages.MENU_CLOSE_MENU()));
+
+        // === Row 6: Game controls ===
+        GameState state = settings.getGameState();
+        boolean active = state.isActive();
+
+        if (active) {
+            put(menu, mapping, 45, "startGame", Material.GRAY_WOOL, Messages.MENU_START_GAME(), List.of(Messages.GAME_ALREADY_RUNNING()));
+        } else {
+            put(menu, mapping, 45, "startGame", Material.LIME_WOOL, Messages.MENU_START_GAME(), List.of(Messages.MENU_START_GAME_DESC()));
+        }
+
+        if (state == GameState.PAUSED) {
+            put(menu, mapping, 46, "resumeGame", Material.LIME_CONCRETE, Messages.MENU_RESUME_GAME(), List.of(Messages.MENU_RESUME_GAME_DESC()));
+        } else if (state == GameState.IN_PROGRESS) {
+            put(menu, mapping, 46, "pauseGame", Material.YELLOW_WOOL, Messages.MENU_PAUSE_GAME(), List.of(Messages.MENU_PAUSE_GAME_DESC()));
+        } else {
+            put(menu, mapping, 46, "pauseGame", Material.GRAY_WOOL, Messages.MENU_PAUSE_GAME(), List.of(Messages.MENU_GAME_NOT_RUNNING()));
+        }
+
+        mapping.put(47, "cancelGame");
+        menu.setItem(47, confirmableItem(player, "cancelGame", active ? Material.RED_WOOL : Material.GRAY_WOOL,
+                Messages.MENU_CANCEL_GAME(), List.of(Messages.MENU_CANCEL_GAME_DESC())));
+
+        menu.setItem(49, createStatusItem(state));
+
+        put(menu, mapping, 51, "saveBackup", Material.WRITABLE_BOOK, Messages.MENU_BACKUP_SAVE(), List.of(Messages.MENU_BACKUP_SAVE_DESC()));
+
+        mapping.put(52, "loadBackup");
+        menu.setItem(52, confirmableItem(player, "loadBackup", Material.ENCHANTED_BOOK,
+                Messages.MENU_BACKUP_LOAD(), List.of(Messages.MENU_BACKUP_LOAD_DESC())));
+
+        mapping.put(53, "clearBackup");
+        menu.setItem(53, confirmableItem(player, "clearBackup", Material.LAVA_BUCKET,
+                Messages.MENU_BACKUP_CLEAR(), List.of(Messages.MENU_BACKUP_CLEAR_DESC())));
+
+        fillEmpty(menu);
+        slotMapping.put(player.getUniqueId(), mapping);
+        player.openInventory(menu);
+    }
+
+    private void put(Inventory menu, Map<Integer, String> mapping, int slot, String action,
+            Material material, String name, List<String> lore) {
+        mapping.put(slot, action);
+        menu.setItem(slot, createMenuItem(material, name, lockable(action, lore)));
+    }
+
+    private ItemStack createStatusItem(GameState state) {
+        UHC plugin = UHC.getPlugin();
+        List<String> lore = new ArrayList<>();
+        lore.add(Messages.MENU_STATUS_STATE(state));
+
+        if (state.isActive()) {
+            lore.add(Messages.MENU_STATUS_TIME(formatTime(plugin.getGameTimerManager().getTotalElapsedSeconds())));
+            List<UHCPlayer> alive = plugin.getPlayerManager().getPlayers().stream().filter(UHCPlayer::isAlive).toList();
+            lore.add(Messages.MENU_STATUS_ALIVE(alive.size()));
+            long aliveTeams = plugin.getTeamManager().getTeams().stream()
+                    .filter(t -> t.getMembers().stream().anyMatch(p -> p.isPlaying() && p.isAlive()))
+                    .count();
+            if (aliveTeams > 0) {
+                lore.add(Messages.MENU_STATUS_TEAMS((int) aliveTeams));
+            }
+            World world = Bukkit.getWorld("world");
+            if (world != null) {
+                lore.add(Messages.MENU_STATUS_BORDER((int) world.getWorldBorder().getSize()));
+            }
+        }
+
+        Material material = switch (state) {
+            case IN_PROGRESS ->
+                Material.LIME_STAINED_GLASS;
+            case PAUSED ->
+                Material.YELLOW_STAINED_GLASS;
+            case ENDED ->
+                Material.RED_STAINED_GLASS;
+            default ->
+                Material.WHITE_STAINED_GLASS;
+        };
+        return createMenuItem(material, Messages.MENU_STATUS_TITLE(), lore);
+    }
+
+    // =====================================================================
+    // Time menus
+    // =====================================================================
+    public void openTimeMenu(Player player, String timeType) {
+        Inventory menu = createMenu(27, Messages.MENU_TIME_TITLE().replace("\n", " ") + Messages.MENU_TIME_TYPE(timeType),
+                "TIME:" + timeType);
+
+        int[] hms = getTime(timeType);
+        Boolean enabled = getEnabled(timeType);
+
+        menu.setItem(4, createMenuItem(Material.CLOCK, "§6" + Messages.MENU_TIME_TYPE(timeType),
+                List.of(Messages.MENU_TIME_TOTAL(formatHms(hms[0], hms[1], hms[2])))));
+
+        List<String> adjustLore = List.of(Messages.MENU_TEAM_SIZE_LEFT(), Messages.MENU_TEAM_SIZE_RIGHT(), Messages.MENU_SHIFT_HINT(10));
+        menu.setItem(11, createMenuItem(Material.REDSTONE, Messages.MENU_TIME_HOURS(hms[0]), adjustLore));
+        menu.setItem(13, createMenuItem(Material.GLOWSTONE_DUST, Messages.MENU_TIME_MINUTES(hms[1]), adjustLore));
+        menu.setItem(15, createMenuItem(Material.GUNPOWDER, Messages.MENU_TIME_SECONDS(hms[2]), adjustLore));
+
+        if (enabled != null) {
+            menu.setItem(22, createMenuItem(
+                    enabled ? Material.LIME_DYE : Material.GRAY_DYE,
+                    enabled ? Messages.MENU_ENABLED() : Messages.MENU_DISABLED(),
+                    List.of(Messages.MENU_CLICK_TO_TOGGLE(enabled ? Messages.MENU_DISABLE() : Messages.MENU_ENABLE()))));
+        }
+
+        menu.setItem(18, createMenuItem(Material.ARROW, Messages.MENU_BACK(), List.of(Messages.MENU_BACK_TO_MAIN())));
+
+        fillEmpty(menu);
+        player.openInventory(menu);
+    }
+
+    private void handleTimeMenuClick(Player player, int slot, boolean leftClick, boolean shift, String timeType) {
+        Settings settings = UHC.getPlugin().getSettings();
+        int step = shift ? 10 : 1;
+        int sign = leftClick ? 1 : -1;
+
+        switch (slot) {
+            case 11 ->
+                adjustTime(timeType, sign * step * 3600);
+            case 13 ->
+                adjustTime(timeType, sign * step * 60);
+            case 15 ->
+                adjustTime(timeType, sign * step);
+            case 22 ->
+                toggleEnabled(timeType);
+            case 18 -> {
+                openMainMenu(player);
+                return;
+            }
+            default -> {
+                return;
+            }
+        }
+
+        click(player);
+        settings.save();
+        openTimeMenu(player, timeType);
+    }
+
+    /**
+     * Adds (or subtracts) seconds to a time setting, normalizing the result
+     * so minutes and seconds stay within 0-59 (e.g. 0h 59m + 1m = 1h 0m).
+     */
+    private void adjustTime(String timeType, int deltaSeconds) {
+        int[] hms = getTime(timeType);
+        int total = Math.max(0, hms[0] * 3600 + hms[1] * 60 + hms[2] + deltaSeconds);
+        setTime(timeType, total / 3600, (total % 3600) / 60, total % 60);
+    }
+
+    private int[] getTime(String timeType) {
+        Settings s = UHC.getPlugin().getSettings();
+        return switch (timeType) {
+            case "Game" ->
+                new int[]{s.getGameHours(), s.getGameMinutes(), s.getGameSeconds()};
+            case "Agreement" ->
+                new int[]{s.getAgreementHours(), s.getAgreementMinutes(), s.getAgreementSeconds()};
+            case "Min Border" ->
+                new int[]{s.getMinWorldBorderHours(), s.getMinWorldBorderMinutes(), s.getMinWorldBorderSeconds()};
+            case "Threshold Start" ->
+                new int[]{s.getThresholdStartHours(), s.getThresholdStartMinutes(), s.getThresholdStartSeconds()};
+            case "Threshold End" ->
+                new int[]{s.getThresholdEndHours(), s.getThresholdEndMinutes(), s.getThresholdEndSeconds()};
+            case "Max Teams" ->
+                new int[]{s.getMaxTeamInGameHours(), s.getMaxTeamInGameMinutes(), s.getMaxTeamInGameSeconds()};
+            case "End Portal" ->
+                new int[]{s.getEndPortalHours(), s.getEndPortalMinutes(), s.getEndPortalSeconds()};
+            case "Locator Bar" ->
+                new int[]{s.getLocatorBarHours(), s.getLocatorBarMinutes(), s.getLocatorBarSeconds()};
+            case "Buffs" ->
+                new int[]{s.getBuffsHours(), s.getBuffsMinutes(), s.getBuffsSeconds()};
+            case "Shulker" ->
+                new int[]{s.getShulkerHours(), s.getShulkerMinutes(), s.getShulkerSeconds()};
+            case "Skin Shuffle" ->
+                new int[]{s.getSkinShuffleHours(), s.getSkinShuffleMinutes(), s.getSkinShuffleSeconds()};
+            default ->
+                new int[]{0, 0, 0};
+        };
+    }
+
+    private void setTime(String timeType, int h, int m, int sec) {
+        Settings s = UHC.getPlugin().getSettings();
+        switch (timeType) {
+            case "Game" -> {
+                s.setGameHours(h);
+                s.setGameMinutes(m);
+                s.setGameSeconds(sec);
+            }
+            case "Agreement" -> {
+                s.setAgreementHours(h);
+                s.setAgreementMinutes(m);
+                s.setAgreementSeconds(sec);
+            }
+            case "Min Border" -> {
+                s.setMinWorldBorderHours(h);
+                s.setMinWorldBorderMinutes(m);
+                s.setMinWorldBorderSeconds(sec);
+            }
+            case "Threshold Start" -> {
+                s.setThresholdStartHours(h);
+                s.setThresholdStartMinutes(m);
+                s.setThresholdStartSeconds(sec);
+            }
+            case "Threshold End" -> {
+                s.setThresholdEndHours(h);
+                s.setThresholdEndMinutes(m);
+                s.setThresholdEndSeconds(sec);
+            }
+            case "Max Teams" -> {
+                s.setMaxTeamInGameHours(h);
+                s.setMaxTeamInGameMinutes(m);
+                s.setMaxTeamInGameSeconds(sec);
+            }
+            case "End Portal" -> {
+                s.setEndPortalHours(h);
+                s.setEndPortalMinutes(m);
+                s.setEndPortalSeconds(sec);
+            }
+            case "Locator Bar" -> {
+                s.setLocatorBarHours(h);
+                s.setLocatorBarMinutes(m);
+                s.setLocatorBarSeconds(sec);
+            }
+            case "Buffs" -> {
+                s.setBuffsHours(h);
+                s.setBuffsMinutes(m);
+                s.setBuffsSeconds(sec);
+            }
+            case "Shulker" -> {
+                s.setShulkerHours(h);
+                s.setShulkerMinutes(m);
+                s.setShulkerSeconds(sec);
+            }
+            case "Skin Shuffle" -> {
+                s.setSkinShuffleHours(h);
+                s.setSkinShuffleMinutes(m);
+                s.setSkinShuffleSeconds(sec);
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** @return the enabled flag of a time setting, or null if it has none. */
+    private Boolean getEnabled(String timeType) {
+        Settings s = UHC.getPlugin().getSettings();
+        return switch (timeType) {
+            case "Locator Bar" ->
+                s.isLocatorBarEnabled();
+            case "Buffs" ->
+                s.isBuffsEnabled();
+            case "Shulker" ->
+                s.isShulkerEnabled();
+            case "Skin Shuffle" ->
+                s.isSkinShuffleEnabled();
+            default ->
+                null;
+        };
+    }
+
+    private void toggleEnabled(String timeType) {
+        Settings s = UHC.getPlugin().getSettings();
+        switch (timeType) {
+            case "Locator Bar" ->
+                s.setLocatorBarEnabled(!s.isLocatorBarEnabled());
+            case "Shulker" ->
+                s.setShulkerEnabled(!s.isShulkerEnabled());
+            case "Buffs" ->
+                s.setBuffsEnabled(!s.isBuffsEnabled());
+            case "Skin Shuffle" ->
+                s.setSkinShuffleEnabled(!s.isSkinShuffleEnabled());
+            default -> {
+            }
+        }
+    }
+
+    // =====================================================================
+    // Buffs menu
+    // =====================================================================
+    public void openBuffsMenu(Player player) {
+        Inventory menu = createMenu(MENU_SIZE, Messages.MENU_PLAYER_BUFFS(), "BUFFS");
+        Settings settings = UHC.getPlugin().getSettings();
+
+        List<String> adjustLore = List.of(Messages.MENU_TEAM_SIZE_LEFT(), Messages.MENU_TEAM_SIZE_RIGHT(), Messages.MENU_SHIFT_HINT(10));
+        menu.setItem(4, createMenuItem(Material.CLOCK, "§6" + Messages.MENU_TIME_TYPE("Buffs"),
+                List.of(Messages.MENU_TIME_TOTAL(formatHms(settings.getBuffsHours(), settings.getBuffsMinutes(), settings.getBuffsSeconds())))));
+        menu.setItem(10, createMenuItem(Material.REDSTONE, Messages.MENU_TIME_HOURS(settings.getBuffsHours()), adjustLore));
+        menu.setItem(12, createMenuItem(Material.GLOWSTONE_DUST, Messages.MENU_TIME_MINUTES(settings.getBuffsMinutes()), adjustLore));
+        menu.setItem(14, createMenuItem(Material.GUNPOWDER, Messages.MENU_TIME_SECONDS(settings.getBuffsSeconds()), adjustLore));
+
+        menu.setItem(16, createMenuItem(
+                settings.isBuffsEnabled() ? Material.LIME_DYE : Material.GRAY_DYE,
+                settings.isBuffsEnabled() ? Messages.MENU_ENABLED() : Messages.MENU_DISABLED(),
+                List.of(Messages.MENU_CLICK_TO_TOGGLE(settings.isBuffsEnabled() ? Messages.MENU_DISABLE() : Messages.MENU_ENABLE()))));
+
+        menu.setItem(30, createMenuItem(Material.GOLDEN_APPLE, Messages.MENU_PLAYER_BUFFS_EXTRA_HEARTS_CONFIG(), Arrays.asList(
+                Messages.MENU_PLAYER_BUFFS_EXTRA_HEARTS_DESC((int) settings.getExtraHearts()),
+                "",
+                Messages.MENU_TEAM_SIZE_LEFT(),
+                Messages.MENU_TEAM_SIZE_RIGHT())));
+
+        menu.setItem(32, createMenuItem(Material.ENCHANTED_GOLDEN_APPLE, Messages.MENU_PLAYER_BUFFS_MAX_HEALTH_CONFIG(), Arrays.asList(
+                Messages.MENU_PLAYER_BUFFS_MAX_HEALTH_DESC((int) settings.getMaxHealth()),
+                "",
+                Messages.MENU_TEAM_SIZE_LEFT(),
+                Messages.MENU_TEAM_SIZE_RIGHT())));
+
+        menu.setItem(49, createMenuItem(Material.ARROW, Messages.MENU_BACK(), List.of(Messages.MENU_BACK_TO_MAIN())));
+
+        fillEmpty(menu);
+        player.openInventory(menu);
+    }
+
+    private void handleBuffsMenuClick(Player player, int slot, boolean leftClick, boolean shift) {
+        Settings settings = UHC.getPlugin().getSettings();
+        int sign = leftClick ? 1 : -1;
+        int step = shift ? 10 : 1;
+
+        switch (slot) {
+            case 10 ->
+                adjustTime("Buffs", sign * step * 3600);
+            case 12 ->
+                adjustTime("Buffs", sign * step * 60);
+            case 14 ->
+                adjustTime("Buffs", sign * step);
+            case 16 ->
+                settings.setBuffsEnabled(!settings.isBuffsEnabled());
+            case 30 ->
+                settings.setExtraHearts(Math.max(1, settings.getExtraHearts() + sign));
+            case 32 ->
+                settings.setMaxHealth(Math.max(20, settings.getMaxHealth() + sign * 2));
+            case 49 -> {
+                openMainMenu(player);
+                return;
+            }
+            default -> {
+                return;
+            }
+        }
+
+        click(player);
+        settings.save();
+        openBuffsMenu(player);
+    }
+
+    // =====================================================================
+    // Recipes menu
+    // =====================================================================
+    public void openRecipesMenu(Player player) {
+        Inventory menu = createMenu(MENU_SIZE, Messages.MENU_RECIPES_TITLE(), "RECIPES");
+        List<BaseItem> items = UHC.getPlugin().getSettings().getItems();
+
+        for (int i = 0; i < items.size() && i < LIST_SLOTS.length; i++) {
+            BaseItem item = items.get(i);
+            ItemStack display = item.getItemStack().clone();
+            ItemMeta meta = display.getItemMeta();
+            if (meta != null) {
+                List<Component> lore = new ArrayList<>();
+                lore.add(noItalic(Messages.INFO_STATUS() + (item.isEnabled() ? Messages.INFO_ENABLED() : Messages.INFO_DISABLED())));
+                lore.add(Component.empty());
+                lore.add(noItalic(Messages.INFO_CLICK_TO_TOGGLE(item.isEnabled() ? Messages.MENU_DISABLE() : Messages.MENU_ENABLE())));
+                meta.lore(lore);
+                meta.addItemFlags(ItemFlag.values());
+                display.setItemMeta(meta);
+            }
+            if (!item.isEnabled()) {
+                display = createMenuItem(Material.GRAY_DYE, "§7" + item.getName(), List.of(
+                        Messages.INFO_STATUS() + Messages.INFO_DISABLED(),
+                        "",
+                        Messages.INFO_CLICK_TO_TOGGLE(Messages.MENU_ENABLE())));
+            }
+            menu.setItem(LIST_SLOTS[i], display);
+        }
+
+        menu.setItem(49, createMenuItem(Material.ARROW, Messages.INFO_BACK(), List.of(Messages.INFO_BACK_DESC())));
+
+        fillEmpty(menu);
+        player.openInventory(menu);
+    }
+
+    private void handleRecipesMenuClick(Player player, int slot) {
+        if (slot == 49) {
+            openMainMenu(player);
+            return;
+        }
+
+        Settings settings = UHC.getPlugin().getSettings();
+        List<BaseItem> items = settings.getItems();
+        int index = slotIndex(LIST_SLOTS, slot);
+        if (index >= 0 && index < items.size()) {
+            BaseItem item = items.get(index);
+            settings.setItemEnabled(item, !item.isEnabled());
+            settings.save();
+            click(player);
+            openRecipesMenu(player);
+        }
+    }
+
+    // =====================================================================
+    // Teams menus
+    // =====================================================================
+    public void openTeamsMenu(Player player) {
+        Inventory menu = createMenu(MENU_SIZE, Messages.MENU_TEAMS_TITLE(), "TEAMS");
+        List<UHCTeam> teams = UHC.getPlugin().getTeamManager().getTeams();
+
+        menu.setItem(49, createMenuItem(Material.LIME_DYE, Messages.MENU_TEAMS_CREATE_TEAM(),
+                List.of(Messages.MENU_TEAMS_CREATE_TEAM_DESC())));
+        menu.setItem(45, createMenuItem(Material.ARROW, Messages.MENU_BACK(), List.of(Messages.MENU_BACK_TO_MAIN())));
+
+        if (teams.isEmpty()) {
+            menu.setItem(22, createMenuItem(Material.BARRIER, Messages.MENU_TEAMS_NO_TEAMS(), List.of()));
+        } else {
+            int maxSize = UHC.getPlugin().getSettings().getTeamSize();
+            for (int i = 0; i < teams.size() && i < LIST_SLOTS.length; i++) {
+                UHCTeam team = teams.get(i);
+                List<String> lore = new ArrayList<>();
+                lore.add(Messages.MENU_TEAMS_MEMBERS(team.getMembers().size()) + " §8/ " + maxSize);
+                lore.add("");
+                for (UHCPlayer member : team.getMembers()) {
+                    boolean leader = team.getLeader() != null && team.getLeader().getUuid().equals(member.getUuid());
+                    lore.add((leader ? "§6★ " : "§f  • ") + member.getName());
+                }
+                lore.add("");
+                lore.add(Messages.MENU_TEAMS_CLICK_TO_MANAGE());
+
+                menu.setItem(LIST_SLOTS[i], createMenuItem(Material.PLAYER_HEAD, "§b" + team.getName(), lore));
+            }
+        }
+
+        fillEmpty(menu);
+        player.openInventory(menu);
+    }
+
+    private void handleTeamsMenuClick(Player player, int slot) {
+        TeamManager teamManager = UHC.getPlugin().getTeamManager();
+
+        if (slot == 45) {
+            openMainMenu(player);
+        } else if (slot == 49) {
+            List<UHCPlayer> playersWithoutTeam = UHC.getPlugin().getPlayerManager().getPlayers().stream()
+                    .filter(p -> p.getTeam() == null)
+                    .toList();
+
+            if (playersWithoutTeam.isEmpty()) {
+                deny(player, Messages.TEAM_NO_PLAYERS_AVAILABLE());
+                return;
+            }
+
+            String teamName = teamManager.nextTeamName();
+            UHCPlayer randomLeader = playersWithoutTeam.get(new java.util.Random().nextInt(playersWithoutTeam.size()));
+            teamManager.createTeam(randomLeader, teamName);
+            player.sendMessage(Messages.TEAM_CREATED_WITH_LEADER(teamName, randomLeader.getName()));
+            click(player);
+            openTeamsMenu(player);
+        } else {
+            int index = slotIndex(LIST_SLOTS, slot);
+            List<UHCTeam> teams = teamManager.getTeams();
+            if (index >= 0 && index < teams.size()) {
+                click(player);
+                openTeamManagementMenu(player, teams.get(index));
+            }
+        }
+    }
+
+    public void openTeamManagementMenu(Player player, UHCTeam team) {
+        Inventory menu = createMenu(MENU_SIZE, "§6UHC - " + team.getName(), "TEAM_MANAGE:" + team.getName());
+
+        String leaderLine = team.getLeader() != null
+                ? Messages.MENU_TEAM_LEADER(team.getLeader().getName())
+                : Messages.MENU_TEAM_NO_LEADER();
+        menu.setItem(4, createMenuItem(Material.PLAYER_HEAD, "§b" + team.getName(), List.of(
+                Messages.MENU_TEAMS_MEMBERS(team.getMembers().size()) + " §8/ " + UHC.getPlugin().getSettings().getTeamSize(),
+                leaderLine)));
+
+        menu.setItem(20, createMenuItem(Material.LIME_DYE, Messages.MENU_TEAMS_ADD_PLAYER(),
+                List.of(Messages.MENU_TEAMS_ADD_PLAYER_DESC())));
+
+        menu.setItem(24, confirmableItem(player, "deleteTeam:" + team.getName(), Material.RED_DYE,
+                Messages.MENU_TEAMS_DELETE_TEAM(), List.of(Messages.MENU_TEAMS_DELETE_TEAM_DESC())));
+
+        List<UHCPlayer> members = team.getMembers();
+        for (int i = 0; i < members.size() && i < MEMBER_SLOTS.length; i++) {
+            UHCPlayer member = members.get(i);
+            boolean leader = team.getLeader() != null && team.getLeader().getUuid().equals(member.getUuid());
+            List<String> lore = new ArrayList<>();
+            if (leader) {
+                lore.add(Messages.MENU_TEAM_LEADER_LORE());
+            } else {
+                lore.add(Messages.MENU_TEAM_MAKE_LEADER_LORE());
+            }
+            lore.add(Messages.MENU_TEAM_MEMBER_LORE());
+            menu.setItem(MEMBER_SLOTS[i], createMenuItem(Material.PLAYER_HEAD,
+                    (leader ? "§6★ " : "§f") + member.getName(), lore));
+        }
+
+        menu.setItem(45, createMenuItem(Material.ARROW, Messages.MENU_BACK(), List.of(Messages.MENU_TEAM_BACK_TO_TEAMS())));
+
+        fillEmpty(menu);
+        player.openInventory(menu);
+    }
+
+    private void handleTeamManagementClick(Player player, int slot, boolean leftClick, String teamName) {
+        UHCTeam team = findTeam(teamName);
+        TeamManager teamManager = UHC.getPlugin().getTeamManager();
+
+        if (team == null) {
+            openTeamsMenu(player);
+            return;
+        }
+
+        if (slot == 45) {
+            openTeamsMenu(player);
+        } else if (slot == 20) {
+            openPlayerSelectionMenu(player, team);
+        } else if (slot == 24) {
+            if (!confirm(player, "deleteTeam:" + teamName)) {
+                openTeamManagementMenu(player, team);
+                return;
+            }
+            teamManager.deleteTeam(team);
+            player.sendMessage(Messages.MENU_TEAM_DELETED(teamName));
+            click(player);
+            openTeamsMenu(player);
+        } else {
+            int index = slotIndex(MEMBER_SLOTS, slot);
+            List<UHCPlayer> members = team.getMembers();
+            if (index < 0 || index >= members.size()) {
+                return;
+            }
+            UHCPlayer member = members.get(index);
+            if (leftClick) {
+                teamManager.removePlayer(team, member);
+                player.sendMessage(Messages.MENU_TEAM_REMOVED(member.getName()));
+            } else {
+                team.setLeader(member);
+                player.sendMessage(Messages.MENU_TEAM_NEW_LEADER(member.getName()));
+            }
+            click(player);
+            if (teamManager.getTeams().contains(team)) {
+                openTeamManagementMenu(player, team);
+            } else {
+                openTeamsMenu(player);
+            }
+        }
+    }
+
+    public void openPlayerSelectionMenu(Player player, UHCTeam team) {
+        Inventory menu = createMenu(MENU_SIZE, Messages.MENU_TEAM_SELECT_TITLE(), "PLAYER_SELECT:" + team.getName());
+
+        List<UHCPlayer> availablePlayers = getPlayersWithoutTeam();
+        if (availablePlayers.isEmpty()) {
+            menu.setItem(22, createMenuItem(Material.BARRIER, Messages.MENU_TEAM_NO_PLAYERS(), List.of()));
+        }
+        for (int i = 0; i < availablePlayers.size() && i < LIST_SLOTS.length; i++) {
+            UHCPlayer uhcPlayer = availablePlayers.get(i);
+            String status = uhcPlayer.getBukkitPlayer() != null ? "§a● " : "§7● ";
+            menu.setItem(LIST_SLOTS[i], createMenuItem(Material.PLAYER_HEAD, status + "§f" + uhcPlayer.getName(),
+                    List.of(Messages.MENU_TEAM_CLICK_TO_ADD())));
+        }
+
+        menu.setItem(45, createMenuItem(Material.ARROW, Messages.MENU_BACK(), List.of(Messages.MENU_TEAM_BACK_TO_MANAGE())));
+
+        fillEmpty(menu);
+        player.openInventory(menu);
+    }
+
+    private List<UHCPlayer> getPlayersWithoutTeam() {
+        return UHC.getPlugin().getPlayerManager().getPlayers().stream()
+                .filter(p -> p.getTeam() == null)
+                .toList();
+    }
+
+    private void handlePlayerSelectionClick(Player player, int slot, String teamName) {
+        UHCTeam team = findTeam(teamName);
+
+        if (team == null) {
+            openTeamsMenu(player);
+            return;
+        }
+
+        if (slot == 45) {
+            openTeamManagementMenu(player, team);
+            return;
+        }
+
+        int index = slotIndex(LIST_SLOTS, slot);
+        List<UHCPlayer> availablePlayers = getPlayersWithoutTeam();
+        if (index < 0 || index >= availablePlayers.size()) {
+            return;
+        }
+
+        int maxSize = UHC.getPlugin().getSettings().getTeamSize();
+        if (team.getMembers().size() >= maxSize) {
+            deny(player, Messages.TEAM_FULL(maxSize));
+            return;
+        }
+
+        UHCPlayer selectedPlayer = availablePlayers.get(index);
+        UHC.getPlugin().getTeamManager().addPlayer(team, selectedPlayer);
+        player.sendMessage(Messages.MENU_TEAM_ADDED(selectedPlayer.getName()));
+        click(player);
+        openTeamManagementMenu(player, team);
+    }
+
+    // =====================================================================
+    // Click dispatch
+    // =====================================================================
+    public void handleMenuClick(Player player, int slot, boolean leftClick, boolean shift, String context) {
+        if (context == null) {
+            return;
+        }
+
+        if (context.equals("MAIN")) {
+            handleMainMenuClick(player, slot, leftClick, shift);
+        } else if (context.startsWith("TIME:")) {
+            handleTimeMenuClick(player, slot, leftClick, shift, context.substring("TIME:".length()));
+        } else if (context.equals("BUFFS")) {
+            handleBuffsMenuClick(player, slot, leftClick, shift);
+        } else if (context.equals("RECIPES")) {
+            handleRecipesMenuClick(player, slot);
+        } else if (context.equals("TEAMS")) {
+            handleTeamsMenuClick(player, slot);
+        } else if (context.startsWith("TEAM_MANAGE:")) {
+            handleTeamManagementClick(player, slot, leftClick, context.substring("TEAM_MANAGE:".length()));
+        } else if (context.startsWith("PLAYER_SELECT:")) {
+            handlePlayerSelectionClick(player, slot, context.substring("PLAYER_SELECT:".length()));
+        }
+    }
+
+    private void handleMainMenuClick(Player player, int slot, boolean leftClick, boolean shift) {
+        Settings settings = UHC.getPlugin().getSettings();
         Map<Integer, String> mapping = slotMapping.get(player.getUniqueId());
         if (mapping == null || !mapping.containsKey(slot)) {
-            return; // No mapping for this slot
+            return;
         }
 
         String action = mapping.get(slot);
+
+        if (isGameActive() && LOCKED_IN_GAME.contains(action)) {
+            deny(player, Messages.MENU_LOCKED_MSG());
+            return;
+        }
 
         switch (action) {
             case "gameMode" ->
                 cycleGameMode(settings);
             case "teamMode" ->
                 cycleTeamMode(settings);
-            case "teamSize" -> {
-                if (leftClick) {
-                    settings.setTeamSize(settings.getTeamSize() + 1);
-                } else {
-                    settings.setTeamSize(Math.max(1, settings.getTeamSize() - 1));
-                }
-            }
-            case "playerLives" -> {
-                if (leftClick) {
-                    settings.setPlayerLives(settings.getPlayerLives() + 1);
-                } else {
-                    settings.setPlayerLives(Math.max(1, settings.getPlayerLives() - 1));
-                }
-            }
-            case "eliminationMode" -> {
-                // Toggle between SPECTATOR and KICK
-                if (settings.getEliminationMode() == EliminationMode.SPECTATOR) {
-                    settings.setEliminationMode(EliminationMode.KICK);
-                } else {
-                    settings.setEliminationMode(EliminationMode.SPECTATOR);
-                }
-            }
+            case "teamSize" ->
+                settings.setTeamSize(Math.max(1, settings.getTeamSize() + (leftClick ? 1 : -1)));
+            case "playerLives" ->
+                settings.setPlayerLives(Math.max(1, settings.getPlayerLives() + (leftClick ? 1 : -1)));
+            case "eliminationMode" ->
+                settings.setEliminationMode(settings.getEliminationMode() == EliminationMode.SPECTATOR
+                        ? EliminationMode.KICK : EliminationMode.SPECTATOR);
             case "language" -> {
                 String[] langs = UHC.getPlugin().getLanguageManager().getAvailableLanguages();
-                String current = settings.getLanguage();
-                int index = -1;
-                for (int i = 0; i < langs.length; i++) {
-                    if (langs[i].equals(current)) {
-                        index = i;
-                        break;
-                    }
-                }
-                int nextIndex = (index + 1) % langs.length;
-                settings.setLanguage(langs[nextIndex]);
-                UHC.getPlugin().getLanguageManager().setLanguage(langs[nextIndex]);
+                int index = Arrays.asList(langs).indexOf(settings.getLanguage());
+                String next = langs[(index + 1) % langs.length];
+                settings.setLanguage(next);
+                UHC.getPlugin().getLanguageManager().setLanguage(next);
+            }
+            case "maxWorldSize" -> {
+                int step = shift ? 500 : 100;
+                int value = settings.getMaxWorldSize() + (leftClick ? step : -step);
+                // The max size can never go below the min size
+                settings.setMaxWorldSize(Math.max(Math.max(100, settings.getMinWorldSize()), value));
+            }
+            case "minWorldSize" -> {
+                int step = shift ? 500 : 100;
+                int value = settings.getMinWorldSize() + (leftClick ? step : -step);
+                // The min size can never exceed the max size
+                settings.setMinWorldSize(Math.max(100, Math.min(settings.getMaxWorldSize(), value)));
+            }
+            case "borderType" -> {
+                BorderType[] types = BorderType.values();
+                BorderType next = types[(settings.getBorderType().ordinal() + 1) % types.length];
+                settings.setBorderType(next);
+                settings.setGradualBorderEnabled(next == BorderType.GRADUAL);
             }
             case "skinShuffle" -> {
                 openTimeMenu(player, "Skin Shuffle");
@@ -914,30 +1060,6 @@ public class MenuManager {
             case "teams" -> {
                 openTeamsMenu(player);
                 return;
-            }
-            case "maxWorldSize" -> {
-                if (leftClick) {
-                    settings.setMaxWorldSize(settings.getMaxWorldSize() + 100);
-                } else {
-                    settings.setMaxWorldSize(Math.max(100, settings.getMaxWorldSize() - 100));
-                }
-            }
-            case "minWorldSize" -> {
-                if (leftClick) {
-                    settings.setMinWorldSize(settings.getMinWorldSize() + 100);
-                } else {
-                    settings.setMinWorldSize(Math.max(100, settings.getMinWorldSize() - 100));
-                }
-            }
-            case "borderType" -> {
-                // Cycle through border types
-                vch.uhc.misc.enums.BorderType[] types = vch.uhc.misc.enums.BorderType.values();
-                vch.uhc.misc.enums.BorderType current = settings.getBorderType();
-                int nextIndex = (current.ordinal() + 1) % types.length;
-                settings.setBorderType(types[nextIndex]);
-
-                // Update legacy flag for compatibility
-                settings.setGradualBorderEnabled(types[nextIndex] == vch.uhc.misc.enums.BorderType.GRADUAL);
             }
             case "gameTime" -> {
                 openTimeMenu(player, "Game");
@@ -989,520 +1111,114 @@ public class MenuManager {
                 return;
             }
             case "startGame" -> {
-                UHC.getPlugin().getUHCManager().start();
-                player.sendMessage(vch.uhc.misc.Messages.MENU_GAME_STARTED_MSG());
-                player.closeInventory();
+                if (UHC.getPlugin().getUHCManager().start()) {
+                    player.sendMessage(Messages.MENU_GAME_STARTED_MSG());
+                    player.closeInventory();
+                } else {
+                    deny(player, Messages.GAME_ALREADY_RUNNING());
+                }
                 return;
             }
             case "pauseGame" -> {
-                if (settings.getGameState() == GameState.IN_PROGRESS) {
-                    UHC.getPlugin().getUHCManager().pause();
-                    player.sendMessage(vch.uhc.misc.Messages.MENU_GAME_PAUSED());
-                    player.closeInventory();
+                if (UHC.getPlugin().getUHCManager().pause()) {
+                    player.sendMessage(Messages.MENU_GAME_PAUSED());
+                    openMainMenu(player);
                 } else {
-                    player.sendMessage(vch.uhc.misc.Messages.MENU_GAME_NOT_RUNNING());
+                    deny(player, Messages.MENU_GAME_NOT_RUNNING());
                 }
                 return;
             }
             case "resumeGame" -> {
-                if (settings.getGameState() == GameState.PAUSED) {
-                    UHC.getPlugin().getUHCManager().resume();
-                    player.sendMessage(vch.uhc.misc.Messages.MENU_GAME_RESUMED());
+                if (UHC.getPlugin().getUHCManager().resume()) {
+                    player.sendMessage(Messages.MENU_GAME_RESUMED());
                     player.closeInventory();
                 } else {
-                    player.sendMessage(vch.uhc.misc.Messages.MENU_GAME_NOT_PAUSED());
+                    deny(player, Messages.MENU_GAME_NOT_PAUSED());
                 }
                 return;
             }
             case "cancelGame" -> {
+                if (!isGameActive()) {
+                    deny(player, Messages.MENU_GAME_NOT_RUNNING());
+                    return;
+                }
+                if (!confirm(player, "cancelGame")) {
+                    openMainMenu(player);
+                    return;
+                }
                 UHC.getPlugin().getUHCManager().cancel();
                 player.closeInventory();
-                player.sendMessage(vch.uhc.misc.Messages.MENU_GAME_CANCELLED_MSG());
-                return;
-            }
-            case "saveConfig" -> {
-                settings.save();
-                player.sendMessage(vch.uhc.misc.Messages.MENU_CONFIG_SAVED());
-                player.closeInventory();
+                player.sendMessage(Messages.MENU_GAME_CANCELLED_MSG());
                 return;
             }
             case "loadConfig" -> {
                 settings.load();
-                player.sendMessage(vch.uhc.misc.Messages.MENU_LOAD_CONFIG_SUCCESS());
-                player.closeInventory();
+                UHC.getPlugin().getLanguageManager().setLanguage(settings.getLanguage());
+                player.sendMessage(Messages.MENU_LOAD_CONFIG_SUCCESS());
+                click(player);
+                openMainMenu(player);
                 return;
             }
             case "saveBackup" -> {
                 UHC.getPlugin().getBackupManager().saveGameState();
-                player.sendMessage(vch.uhc.misc.Messages.BACKUP_SAVED());
-                player.closeInventory();
+                player.sendMessage(Messages.BACKUP_SAVED());
+                click(player);
                 return;
             }
             case "loadBackup" -> {
-                if (UHC.getPlugin().getBackupManager().loadGameState()) {
-                    player.sendMessage(vch.uhc.misc.Messages.BACKUP_LOADED());
-                } else {
-                    player.sendMessage(vch.uhc.misc.Messages.BACKUP_NOT_FOUND());
+                if (!confirm(player, "loadBackup")) {
+                    openMainMenu(player);
+                    return;
                 }
-                player.closeInventory();
+                if (UHC.getPlugin().getBackupManager().loadGameState()) {
+                    player.sendMessage(Messages.BACKUP_LOADED());
+                } else {
+                    deny(player, Messages.BACKUP_NOT_FOUND());
+                }
+                openMainMenu(player);
                 return;
             }
             case "clearBackup" -> {
+                if (!confirm(player, "clearBackup")) {
+                    openMainMenu(player);
+                    return;
+                }
                 UHC.getPlugin().getBackupManager().clearBackup();
-                player.sendMessage(vch.uhc.misc.Messages.BACKUP_CLEARED());
-                player.closeInventory();
+                player.sendMessage(Messages.BACKUP_CLEARED());
+                openMainMenu(player);
                 return;
             }
             case "closeMenu" -> {
                 player.closeInventory();
                 return;
             }
-        }
-
-        openMainMenu(player);
-    }
-
-    private void handleTimeMenuClick(Player player, int slot, boolean leftClick, String timeType) {
-        Settings settings = UHC.getPlugin().getSettings();
-
-        switch (slot) {
-            case 11 ->
-                adjustTime(settings, timeType, "hours", leftClick);
-            case 13 ->
-                adjustTime(settings, timeType, "minutes", leftClick);
-            case 15 ->
-                adjustTime(settings, timeType, "seconds", leftClick);
-            case 22 ->
-                toggleEnabled(settings, timeType);
-            case 18 -> {
-                openMainMenu(player);
+            default -> {
                 return;
             }
-            default -> {
-            }
         }
 
-        openTimeMenu(player, timeType);
-    }
-
-    private void adjustTime(Settings settings, String timeType, String unit, boolean increase) {
-        int delta = increase ? 1 : -1;
-
-        switch (timeType) {
-            case "Game" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setGameHours(Math.max(0, settings.getGameHours() + delta));
-                    case "minutes" ->
-                        settings.setGameMinutes(Math.max(0, settings.getGameMinutes() + delta));
-                    default ->
-                        settings.setGameSeconds(Math.max(0, settings.getGameSeconds() + delta));
-                }
-            }
-            case "Agreement" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setAgreementHours(Math.max(0, settings.getAgreementHours() + delta));
-                    case "minutes" ->
-                        settings.setAgreementMinutes(Math.max(0, settings.getAgreementMinutes() + delta));
-                    default ->
-                        settings.setAgreementSeconds(Math.max(0, settings.getAgreementSeconds() + delta));
-                }
-            }
-            case "Min Border" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setMinWorldBorderHours(Math.max(0, settings.getMinWorldBorderHours() + delta));
-                    case "minutes" ->
-                        settings.setMinWorldBorderMinutes(Math.max(0, settings.getMinWorldBorderMinutes() + delta));
-                    default ->
-                        settings.setMinWorldBorderSeconds(Math.max(0, settings.getMinWorldBorderSeconds() + delta));
-                }
-            }
-            case "Threshold Start" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setThresholdStartHours(Math.max(0, settings.getThresholdStartHours() + delta));
-                    case "minutes" ->
-                        settings.setThresholdStartMinutes(Math.max(0, settings.getThresholdStartMinutes() + delta));
-                    default ->
-                        settings.setThresholdStartSeconds(Math.max(0, settings.getThresholdStartSeconds() + delta));
-                }
-            }
-            case "Threshold End" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setThresholdEndHours(Math.max(0, settings.getThresholdEndHours() + delta));
-                    case "minutes" ->
-                        settings.setThresholdEndMinutes(Math.max(0, settings.getThresholdEndMinutes() + delta));
-                    default ->
-                        settings.setThresholdEndSeconds(Math.max(0, settings.getThresholdEndSeconds() + delta));
-                }
-            }
-            case "Max Equipos" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setMaxTeamInGameHours(Math.max(0, settings.getMaxTeamInGameHours() + delta));
-                    case "minutes" ->
-                        settings.setMaxTeamInGameMinutes(Math.max(0, settings.getMaxTeamInGameMinutes() + delta));
-                    default ->
-                        settings.setMaxTeamInGameSeconds(Math.max(0, settings.getMaxTeamInGameSeconds() + delta));
-                }
-            }
-            case "Portal End" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setEndPortalHours(Math.max(0, settings.getEndPortalHours() + delta));
-                    case "minutes" ->
-                        settings.setEndPortalMinutes(Math.max(0, settings.getEndPortalMinutes() + delta));
-                    default ->
-                        settings.setEndPortalSeconds(Math.max(0, settings.getEndPortalSeconds() + delta));
-                }
-            }
-            case "Locator Bar" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setLocatorBarHours(Math.max(0, settings.getLocatorBarHours() + delta));
-                    case "minutes" ->
-                        settings.setLocatorBarMinutes(Math.max(0, settings.getLocatorBarMinutes() + delta));
-                    default ->
-                        settings.setLocatorBarSeconds(Math.max(0, settings.getLocatorBarSeconds() + delta));
-                }
-            }
-            case "Shulker" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setShulkerHours(Math.max(0, settings.getShulkerHours() + delta));
-                    case "minutes" ->
-                        settings.setShulkerMinutes(Math.max(0, settings.getShulkerMinutes() + delta));
-                    default ->
-                        settings.setShulkerSeconds(Math.max(0, settings.getShulkerSeconds() + delta));
-                }
-            }
-            case "Buffs" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setBuffsHours(Math.max(0, settings.getBuffsHours() + delta));
-                    case "minutes" ->
-                        settings.setBuffsMinutes(Math.max(0, settings.getBuffsMinutes() + delta));
-                    default ->
-                        settings.setBuffsSeconds(Math.max(0, settings.getBuffsSeconds() + delta));
-                }
-            }
-            case "Skin Shuffle" -> {
-                switch (unit) {
-                    case "hours" ->
-                        settings.setSkinShuffleHours(Math.max(0, settings.getSkinShuffleHours() + delta));
-                    case "minutes" ->
-                        settings.setSkinShuffleMinutes(Math.max(0, settings.getSkinShuffleMinutes() + delta));
-                    case "seconds" ->
-                        settings.setSkinShuffleSeconds(Math.max(0, settings.getSkinShuffleSeconds() + delta));
-                }
-            }
-        }
-    }
-
-    private void toggleEnabled(Settings settings, String timeType) {
-        switch (timeType) {
-            case "Locator Bar" ->
-                settings.setLocatorBarEnabled(!settings.isLocatorBarEnabled());
-            case "Shulker" ->
-                settings.setShulkerEnabled(!settings.isShulkerEnabled());
-            case "Buffs" ->
-                settings.setBuffsEnabled(!settings.isBuffsEnabled());
-            case "Skin Shuffle" ->
-                settings.setSkinShuffleEnabled(!settings.isSkinShuffleEnabled());
-        }
+        // A setting changed: persist it and refresh the menu
+        click(player);
+        settings.save();
+        openMainMenu(player);
     }
 
     private void cycleGameMode(Settings settings) {
         GameMode[] modes = GameMode.values();
-        GameMode current = settings.getGameMode();
-
-        int nextIndex = (current.ordinal() + 1) % modes.length;
-        settings.setGameMode(modes[nextIndex]);
+        settings.setGameMode(modes[(settings.getGameMode().ordinal() + 1) % modes.length]);
     }
 
     private void cycleTeamMode(Settings settings) {
         TeamMode[] modes = TeamMode.values();
-        TeamMode current = settings.getTeamMode();
-
-        int nextIndex = (current.ordinal() + 1) % modes.length;
-        settings.setTeamMode(modes[nextIndex]);
+        settings.setTeamMode(modes[(settings.getTeamMode().ordinal() + 1) % modes.length]);
     }
 
-    private void handleBuffsMenuClick(Player player, int slot, boolean leftClick, Settings settings) {
-        switch (slot) {
-            case 10 -> {
-                // Hours
-                int delta = leftClick ? 1 : -1;
-                settings.setBuffsHours(Math.max(0, settings.getBuffsHours() + delta));
-                openBuffsMenu(player);
-            }
-            case 12 -> {
-                // Minutes
-                int delta = leftClick ? 1 : -1;
-                settings.setBuffsMinutes(Math.max(0, settings.getBuffsMinutes() + delta));
-                openBuffsMenu(player);
-            }
-            case 14 -> {
-                // Seconds
-                int delta = leftClick ? 1 : -1;
-                settings.setBuffsSeconds(Math.max(0, settings.getBuffsSeconds() + delta));
-                openBuffsMenu(player);
-            }
-            case 16 -> {
-                // Toggle enabled/disabled
-                settings.setBuffsEnabled(!settings.isBuffsEnabled());
-                openBuffsMenu(player);
-            }
-            case 21 -> {
-                // Extra Hearts
-                int delta = leftClick ? 1 : -1;
-                settings.setExtraHearts(Math.max(1, settings.getExtraHearts() + delta));
-                openBuffsMenu(player);
-            }
-            case 23 -> {
-                // Max Health
-                int delta = leftClick ? 2 : -2;
-                settings.setMaxHealth(Math.max(20, settings.getMaxHealth() + delta));
-                openBuffsMenu(player);
-            }
-            case 49 -> {
-                // Back button
-                openMainMenu(player);
-            }
-        }
-    }
-
-    private void handleTeamsMenuClick(Player player, int slot) {
-        if (slot == 45) {
-            // Back button
-            openMainMenu(player);
-        } else if (slot == 49) {
-            // Create team button - auto create with Team i name and random leader
-            List<UHCTeam> teams = UHC.getPlugin().getTeamManager().getTeams();
-            String teamName = "Team " + (teams.size() + 1);
-
-            // Get players without team
-            List<UHCPlayer> playersWithoutTeam = UHC.getPlugin().getPlayerManager().getPlayers().stream()
-                    .filter(p -> p.getTeam() == null)
-                    .collect(java.util.stream.Collectors.toList());
-
-            if (playersWithoutTeam.isEmpty()) {
-                player.sendMessage(vch.uhc.misc.Messages.TEAM_NO_PLAYERS_AVAILABLE());
-                return;
-            }
-
-            // Select random player as leader
-            UHCPlayer randomLeader = playersWithoutTeam.get(new java.util.Random().nextInt(playersWithoutTeam.size()));
-            UHC.getPlugin().getTeamManager().createTeam(randomLeader, teamName);
-            player.sendMessage(vch.uhc.misc.Messages.TEAM_CREATED_WITH_LEADER(teamName, randomLeader.getName()));
-            openTeamsMenu(player);
-        } else if (slot >= 10 && slot < 44) {
-            // Click on a team - open team management menu
-            List<UHCTeam> teams = UHC.getPlugin().getTeamManager().getTeams();
-            int teamIndex = calculateTeamIndex(slot);
-            if (teamIndex >= 0 && teamIndex < teams.size()) {
-                openTeamManagementMenu(player, teams.get(teamIndex));
-            }
-        }
-    }
-
-    private int calculateTeamIndex(int slot) {
-        int row = slot / 9;
-        int col = slot % 9;
-
-        if (col < 1 || col > 7) {
-            return -1;
-        }
-        if (row < 1 || row > 4) {
-            return -1;
-        }
-
-        int index = (row - 1) * 7 + (col - 1);
-        return index;
-    }
-
-    public void openTeamManagementMenu(Player player, UHCTeam team) {
-        Inventory menu = Bukkit.createInventory(null, 54, Component.text("§6UHC - " + team.getName()));
-
-        // Team info
-        menu.setItem(4, createMenuItem(
-                Material.PLAYER_HEAD,
-                "§b" + team.getName(),
-                Arrays.asList(
-                        "§7Miembros: §f" + team.getMembers().size(),
-                        "§7Líder: §f" + team.getLeader().getName()
-                )
-        ));
-
-        // Add player button
-        menu.setItem(20, createMenuItem(
-                Material.LIME_DYE,
-                "§aAgregar Jugador",
-                Arrays.asList(
-                        "§7Click para seleccionar jugador"
-                )
-        ));
-
-        // Delete team button
-        menu.setItem(24, createMenuItem(
-                Material.RED_DYE,
-                "§cEliminar Equipo",
-                Arrays.asList(
-                        "§7Click para eliminar este equipo"
-                )
-        ));
-
-        // Display members
-        int slot = 28;
-        for (UHCPlayer member : team.getMembers()) {
-            if (slot >= 35) {
-                break;
-            }
-            menu.setItem(slot, createMenuItem(
-                    Material.PLAYER_HEAD,
-                    (member == team.getLeader() ? "§6★ " : "§f") + member.getName(),
-                    Arrays.asList(
-                            member == team.getLeader() ? "§7Líder del equipo" : "§7Click para remover"
-                    )
-            ));
-            slot++;
-        }
-
-        // Back button
-        menu.setItem(45, createMenuItem(
-                Material.ARROW,
-                vch.uhc.misc.Messages.MENU_BACK(),
-                Arrays.asList(
-                        "§7Volver al menú de equipos"
-                )
-        ));
-
-        playerMenuContext.put(player.getUniqueId(), "TEAM_MANAGE:" + team.getName());
-        player.openInventory(menu);
-    }
-
-    public void openPlayerSelectionMenu(Player player, UHCTeam team) {
-        Inventory menu = Bukkit.createInventory(null, 54, Component.text("§6UHC - Seleccionar Jugador"));
-
-        List<UHCPlayer> availablePlayers = UHC.getPlugin().getPlayerManager().getPlayers().stream()
-                .filter(p -> p.getTeam() == null)
-                .collect(java.util.stream.Collectors.toList());
-
-        int slot = 10;
-        for (UHCPlayer uhcPlayer : availablePlayers) {
-            if (slot >= 44) {
-                break;
-            }
-            menu.setItem(slot, createMenuItem(
-                    Material.PLAYER_HEAD,
-                    "§f" + uhcPlayer.getName(),
-                    Arrays.asList(
-                            "§7Click para agregar al equipo"
-                    )
-            ));
-            slot++;
-            if (slot % 9 == 8) {
-                slot += 2;
-            }
-        }
-
-        // Back button
-        menu.setItem(45, createMenuItem(
-                Material.ARROW,
-                vch.uhc.misc.Messages.MENU_BACK(),
-                Arrays.asList(
-                        "§7Volver a gestión del equipo"
-                )
-        ));
-
-        playerMenuContext.put(player.getUniqueId(), "PLAYER_SELECT:" + team.getName());
-        player.openInventory(menu);
-    }
-
-    private void handleTeamManagementClick(Player player, int slot, String teamName) {
-        UHCTeam team = UHC.getPlugin().getTeamManager().getTeams().stream()
-                .filter(t -> t.getName().equals(teamName))
-                .findFirst()
-                .orElse(null);
-
-        if (team == null) {
-            openTeamsMenu(player);
-            return;
-        }
-
-        if (slot == 45) {
-            // Back to teams menu
-            openTeamsMenu(player);
-        } else if (slot == 20) {
-            // Add player
-            openPlayerSelectionMenu(player, team);
-        } else if (slot == 24) {
-            // Delete team
-            UHC.getPlugin().getTeamManager().deleteTeam(team);
-            player.sendMessage("§cEquipo eliminado: " + teamName);
-            openTeamsMenu(player);
-        } else if (slot >= 28 && slot < 35) {
-            // Remove member
-            int memberIndex = slot - 28;
-            if (memberIndex < team.getMembers().size()) {
-                UHCPlayer member = team.getMembers().get(memberIndex);
-                if (member != team.getLeader()) {
-                    UHC.getPlugin().getTeamManager().removePlayer(team, member);
-                    player.sendMessage("§eJugador removido: " + member.getName());
-                    openTeamManagementMenu(player, team);
-                }
-            }
-        }
-    }
-
-    private void handlePlayerSelectionClick(Player player, int slot, String teamName) {
-        UHCTeam team = UHC.getPlugin().getTeamManager().getTeams().stream()
-                .filter(t -> t.getName().equals(teamName))
-                .findFirst()
-                .orElse(null);
-
-        if (team == null) {
-            openTeamsMenu(player);
-            return;
-        }
-
-        if (slot == 45) {
-            // Back to team management
-            openTeamManagementMenu(player, team);
-        } else if (slot >= 10 && slot < 44) {
-            // Select player
-            List<UHCPlayer> availablePlayers = UHC.getPlugin().getPlayerManager().getPlayers().stream()
-                    .filter(p -> p.getTeam() == null)
-                    .collect(java.util.stream.Collectors.toList());
-
-            int playerIndex = calculatePlayerSelectionIndex(slot);
-            if (playerIndex >= 0 && playerIndex < availablePlayers.size()) {
-                UHCPlayer selectedPlayer = availablePlayers.get(playerIndex);
-                UHC.getPlugin().getTeamManager().addPlayer(team, selectedPlayer);
-                player.sendMessage("§aJugador agregado: " + selectedPlayer.getName());
-                openTeamManagementMenu(player, team);
-            }
-        }
-    }
-
-    private int calculatePlayerSelectionIndex(int slot) {
-        int row = slot / 9;
-        int col = slot % 9;
-
-        if (col < 1 || col > 7) {
-            return -1;
-        }
-        if (row < 1 || row > 4) {
-            return -1;
-        }
-
-        return (row - 1) * 7 + (col - 1);
-    }
-
+    /**
+     * Forgets per-player menu state (call when the player leaves).
+     */
     public void cleanupPlayer(UUID playerId) {
-        playerMenuContext.remove(playerId);
+        slotMapping.remove(playerId);
+        pendingConfirm.remove(playerId);
+        pendingConfirmTime.remove(playerId);
     }
 }

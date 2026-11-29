@@ -43,6 +43,8 @@ import vch.uhc.misc.enums.GameState;
 
 public class UHC extends JavaPlugin {
 
+    private static UHC instance;
+
     private Settings settings;
     private LanguageManager languageManager;
 
@@ -62,6 +64,8 @@ public class UHC extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        // Must be set before any manager is created (they call getPlugin())
+        instance = this;
 
         languageManager = new LanguageManager();
         settings = new Settings();
@@ -159,7 +163,7 @@ public class UHC extends JavaPlugin {
     }
 
     public static UHC getPlugin() {
-        return JavaPlugin.getPlugin(UHC.class);
+        return instance;
     }
 
     public Settings getSettings() {

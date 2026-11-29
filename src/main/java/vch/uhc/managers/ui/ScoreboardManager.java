@@ -138,7 +138,7 @@ public class ScoreboardManager {
                 if (items.size() > 5) {
                     objective.getScore(Messages.SCOREBOARD_MORE_ITEMS(items.size() - 5)).setScore(score--);
                 }
-                objective.getScore("    ").setScore(score--);
+                objective.getScore("      ").setScore(score--);
             }
         }
 

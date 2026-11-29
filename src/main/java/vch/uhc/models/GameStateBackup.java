@@ -47,12 +47,24 @@ public class GameStateBackup {
     // Game stats
     private Long gameStartTime;
     private Map<String, PlayerStatsData> playerStats;
-    
+
+    // Game mode / buffs state
+    private List<String> resourceRushItems;
+    private List<String> buffedPlayers;
+
     public GameStateBackup() {
         this.players = new ArrayList<>();
         this.teams = new ArrayList<>();
         this.playerStats = new HashMap<>();
+        this.resourceRushItems = new ArrayList<>();
+        this.buffedPlayers = new ArrayList<>();
     }
+
+    public List<String> getResourceRushItems() { return resourceRushItems; }
+    public void setResourceRushItems(List<String> resourceRushItems) { this.resourceRushItems = resourceRushItems; }
+
+    public List<String> getBuffedPlayers() { return buffedPlayers; }
+    public void setBuffedPlayers(List<String> buffedPlayers) { this.buffedPlayers = buffedPlayers; }
     
     // Getters and setters
     public int getElapsedHours() { return elapsedHours; }
@@ -179,9 +191,14 @@ public class GameStateBackup {
             }
         }
         
+        private String leaderUUID;
+
+        public String getLeaderUUID() { return leaderUUID; }
+        public void setLeaderUUID(String leaderUUID) { this.leaderUUID = leaderUUID; }
+
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
-        
+
         public List<String> getMemberUUIDs() { return memberUUIDs; }
         public void setMemberUUIDs(List<String> memberUUIDs) { this.memberUUIDs = memberUUIDs; }
     }
@@ -200,7 +217,7 @@ public class GameStateBackup {
         public LocationData() {}
         
         public LocationData(Location loc) {
-            this.world = loc.getWorld().getName();
+            this.world = loc.getWorld() != null ? loc.getWorld().getName() : null;
             this.x = loc.getX();
             this.y = loc.getY();
             this.z = loc.getZ();
@@ -209,10 +226,11 @@ public class GameStateBackup {
         }
         
         public Location toLocation() {
-            return new Location(
-                org.bukkit.Bukkit.getWorld(world),
-                x, y, z, yaw, pitch
-            );
+            org.bukkit.World bukkitWorld = world != null ? org.bukkit.Bukkit.getWorld(world) : null;
+            if (bukkitWorld == null) {
+                return null;
+            }
+            return new Location(bukkitWorld, x, y, z, yaw, pitch);
         }
         
         public String getWorld() { return world; }

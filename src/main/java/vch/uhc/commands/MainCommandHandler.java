@@ -52,8 +52,11 @@ public class MainCommandHandler implements CommandExecutor {
                     sender.sendMessage(Messages.NO_PERMISSION());
                     return false;
                 }
-                plugin.getUHCManager().start();
-                sender.sendMessage(Messages.GAME_STARTED());
+                if (plugin.getUHCManager().start()) {
+                    sender.sendMessage(Messages.GAME_STARTED());
+                } else {
+                    sender.sendMessage(Messages.GAME_ALREADY_RUNNING());
+                }
             }
             case "cancel" -> {
                 if (!sender.hasPermission(Permission.CANCEL.getNode())) {
@@ -76,8 +79,22 @@ public class MainCommandHandler implements CommandExecutor {
                     sender.sendMessage(Messages.NO_PERMISSION());
                     return false;
                 }
-                plugin.getUHCManager().pause();
-                sender.sendMessage(Messages.GAME_PAUSED());
+                if (plugin.getUHCManager().pause()) {
+                    sender.sendMessage(Messages.GAME_PAUSED());
+                } else {
+                    sender.sendMessage(Messages.MENU_GAME_NOT_RUNNING());
+                }
+            }
+            case "resume" -> {
+                if (!sender.hasPermission(Permission.PAUSE.getNode())) {
+                    sender.sendMessage(Messages.NO_PERMISSION());
+                    return false;
+                }
+                if (plugin.getUHCManager().resume()) {
+                    sender.sendMessage(Messages.MENU_GAME_RESUMED());
+                } else {
+                    sender.sendMessage(Messages.MENU_GAME_NOT_PAUSED());
+                }
             }
             case "info" -> {
                 if (!sender.hasPermission(Permission.INFO.getNode())) {

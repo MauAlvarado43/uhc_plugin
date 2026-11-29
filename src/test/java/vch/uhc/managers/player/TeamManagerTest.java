@@ -276,4 +276,67 @@ class TeamManagerTest {
             assertThat(team2.getMembers()).contains(player3);
         }
     }
+
+    @Nested
+    @DisplayName("Membership Consistency Tests")
+    class MembershipConsistencyTests {
+
+        @Test
+        @DisplayName("Adding a player to a new team removes them from the previous one")
+        void shouldMovePlayerBetweenTeams() {
+            UHCTeam team1 = teamManager.createTeam(player1, "Team1");
+            teamManager.addPlayer(team1, player2);
+            UHCTeam team2 = teamManager.createTeam(player3, "Team2");
+
+            teamManager.addPlayer(team2, player2);
+
+            assertThat(team1.getMembers()).containsExactly(player1);
+            assertThat(team2.getMembers()).containsExactly(player3, player2);
+            assertThat(player2.getTeam()).isEqualTo(team2);
+        }
+
+        @Test
+        @DisplayName("Removing a player from a team they are not in does nothing")
+        void shouldIgnoreRemovingNonMember() {
+            UHCTeam team1 = teamManager.createTeam(player1, "Team1");
+            UHCTeam team2 = teamManager.createTeam(player2, "Team2");
+
+            teamManager.removePlayer(team1, player2);
+
+            assertThat(player2.getTeam()).isEqualTo(team2);
+            assertThat(team1.getMembers()).containsExactly(player1);
+            assertThat(teamManager.getTeams()).contains(team1, team2);
+        }
+
+        @Test
+        @DisplayName("A team created without leader gets its first member as leader")
+        void shouldAssignLeaderToEmptyTeam() {
+            UHCTeam team = teamManager.createTeam("Admins");
+
+            teamManager.addPlayer(team, player1);
+
+            assertThat(team.getLeader()).isEqualTo(player1);
+        }
+
+        @Test
+        @DisplayName("clearTeams removes teams and team references")
+        void shouldClearTeams() {
+            teamManager.createTeam(player1, "Team1");
+            teamManager.createTeam(player2, "Team2");
+
+            teamManager.clearTeams();
+
+            assertThat(teamManager.getTeams()).isEmpty();
+            assertThat(player1.getTeam()).isNull();
+            assertThat(player2.getTeam()).isNull();
+        }
+
+        @Test
+        @DisplayName("nextTeamName skips names already taken")
+        void shouldGenerateUniqueTeamName() {
+            teamManager.createTeam(player1, "Team 2");
+
+            assertThat(teamManager.nextTeamName()).isEqualTo("Team 3");
+        }
+    }
 }

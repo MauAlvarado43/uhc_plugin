@@ -91,8 +91,11 @@ public class StatsManager {
         });
     }
 
-    public void markAsIronman(UHCPlayer player) {
-        playerManager.getPlayers().forEach(p -> p.setIronman(false));
-        player.setIronman(true);
+    /**
+     * Ironman = a player that never took damage. Every player starts as
+     * ironman when the game starts and loses the status on the first hit.
+     */
+    public void markAsDamaged(UHCPlayer player) {
+        player.setIronman(false);
     }
 }

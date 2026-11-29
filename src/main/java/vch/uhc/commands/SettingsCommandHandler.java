@@ -48,6 +48,27 @@ public class SettingsCommandHandler {
         String setting = args[2];
         String value = args[3];
 
+        // Settings that would break a running game
+        java.util.Set<String> lockedInGame = java.util.Set.of(
+                "gamemode", "teammode", "teamsize", "playerlives", "maxworldsize", "minworldsize");
+        if (UHC.getPlugin().getSettings().getGameState().isActive() && lockedInGame.contains(setting.toLowerCase())) {
+            sender.sendMessage(Messages.MENU_LOCKED_MSG());
+            return false;
+        }
+
+        // Every numeric setting must be a non-negative number
+        if (setting.toLowerCase().matches(".*(hours|minutes|seconds)$")) {
+            try {
+                if (Integer.parseInt(value) < 0) {
+                    sender.sendMessage(Messages.SETTINGS_INVALID_NUMBER(0));
+                    return false;
+                }
+            } catch (NumberFormatException e) {
+                sender.sendMessage(Messages.SETTINGS_INVALID_NUMBER(0));
+                return false;
+            }
+        }
+
         switch (setting.toLowerCase()) {
 
             case "brand", "brandname", "name" -> {
@@ -79,7 +100,7 @@ public class SettingsCommandHandler {
 
                 UHC.getPlugin().getSettings().setGameMode(gameMode);
                 UHC.getPlugin().getSettings().save();
-                sender.sendMessage(Messages.SETTINGS_TEAM_MODE_SET(gameMode.toString()));
+                sender.sendMessage(Messages.SETTINGS_GAME_MODE_SET(gameMode.toString()));
             }
 
             case "teammode" -> {
@@ -105,6 +126,10 @@ public class SettingsCommandHandler {
                 // Set the maximum size for teams
                 try {
                     int teamSize = Integer.parseInt(value);
+                    if (teamSize < 1) {
+                        sender.sendMessage(Messages.SETTINGS_INVALID_NUMBER(1));
+                        return false;
+                    }
                     UHC.getPlugin().getSettings().setTeamSize(teamSize);
                     UHC.getPlugin().getSettings().save();
                     sender.sendMessage(Messages.SETTINGS_TEAM_SIZE_SET(teamSize));
@@ -117,6 +142,10 @@ public class SettingsCommandHandler {
                 // Set the number of lives each player starts with
                 try {
                     int playerLives = Integer.parseInt(value);
+                    if (playerLives < 1) {
+                        sender.sendMessage(Messages.SETTINGS_INVALID_NUMBER(1));
+                        return false;
+                    }
                     UHC.getPlugin().getSettings().setPlayerLives(playerLives);
                     UHC.getPlugin().getSettings().save();
                     sender.sendMessage(Messages.SETTINGS_PLAYER_LIVES_SET(playerLives));
@@ -129,6 +158,11 @@ public class SettingsCommandHandler {
                 // Set the initial world border size
                 try {
                     int maxWorldSize = Integer.parseInt(value);
+                    int min = Math.max(10, UHC.getPlugin().getSettings().getMinWorldSize());
+                    if (maxWorldSize < min) {
+                        sender.sendMessage(Messages.SETTINGS_INVALID_NUMBER(min));
+                        return false;
+                    }
                     UHC.getPlugin().getSettings().setMaxWorldSize(maxWorldSize);
                     UHC.getPlugin().getSettings().save();
                     sender.sendMessage(Messages.SETTINGS_MAX_WORLD_SIZE_SET(maxWorldSize));
@@ -141,6 +175,11 @@ public class SettingsCommandHandler {
                 // Set the final (minimum) world border size
                 try {
                     int minWorldSize = Integer.parseInt(value);
+                    if (minWorldSize < 1 || minWorldSize > UHC.getPlugin().getSettings().getMaxWorldSize()) {
+                        // The final border can't be bigger than the initial one
+                        sender.sendMessage(Messages.SETTINGS_MIN_WORLD_SIZE_INVALID());
+                        return false;
+                    }
                     UHC.getPlugin().getSettings().setMinWorldSize(minWorldSize);
                     UHC.getPlugin().getSettings().save();
                     sender.sendMessage(Messages.SETTINGS_MIN_WORLD_SIZE_SET(minWorldSize));
@@ -276,12 +315,8 @@ public class SettingsCommandHandler {
                     return false;
                 }
 
-                if (enabled) {
-                    itemEntry.enable();
-                } else {
-                    itemEntry.disable();
-                }
-
+                // Persists the choice and adds/removes the recipe immediately
+                UHC.getPlugin().getSettings().setItemEnabled(itemEntry, enabled);
                 UHC.getPlugin().getSettings().save();
                 sender.sendMessage(Messages.SETTINGS_RECIPE_SET(recipeName, enabled));
             }

@@ -102,6 +102,14 @@ public class Messages {
         return lang().getMessage("team.alreadyInTeam");
     }
 
+    public static String TEAM_PLAYER_NOT_IN_TEAM(String playerName, String teamName) {
+        return lang().getMessage("team.playerNotInTeam", playerName, teamName);
+    }
+
+    public static String GAME_ALREADY_RUNNING() {
+        return lang().getMessage("game.alreadyRunning");
+    }
+
     public static String TEAM_NAME_TAKEN() {
         return lang().getMessage("team.nameTaken");
     }
@@ -1985,5 +1993,137 @@ public class Messages {
 
     public static String TEAM_FORMED(String teamName) {
         return lang().getMessage("team.formed", teamName);
+    }
+
+    public static String SETTINGS_GAME_MODE_SET(String mode) {
+        return lang().getMessage("settings.gameMode.set", mode);
+    }
+
+    public static String SETTINGS_INVALID_NUMBER(int min) {
+        return lang().getMessage("settings.invalidNumber", min);
+    }
+
+    // ===== Menu (v2) =====
+    public static String MENU_LOCKED() {
+        return lang().getMessage("menu.locked");
+    }
+
+    public static String MENU_LOCKED_MSG() {
+        return lang().getMessage("menu.locked.msg");
+    }
+
+    public static String MENU_CONFIRM() {
+        return lang().getMessage("menu.confirm");
+    }
+
+    public static String MENU_CONFIRM_LORE() {
+        return lang().getMessage("menu.confirm.lore");
+    }
+
+    public static String MENU_SHIFT_HINT(int step) {
+        return lang().getMessage("menu.shift.hint", step);
+    }
+
+    public static String MENU_STATUS_TITLE() {
+        return lang().getMessage("menu.status.title");
+    }
+
+    public static String MENU_STATUS_STATE(GameState state) {
+        return lang().getMessage("menu.status.state", lang().getMessage("menu.state." + state.name()));
+    }
+
+    public static String MENU_STATUS_TIME(String time) {
+        return lang().getMessage("menu.status.time", time);
+    }
+
+    public static String MENU_STATUS_ALIVE(int alive) {
+        return lang().getMessage("menu.status.alive", alive);
+    }
+
+    public static String MENU_STATUS_TEAMS(int teams) {
+        return lang().getMessage("menu.status.teams", teams);
+    }
+
+    public static String MENU_STATUS_BORDER(int size) {
+        return lang().getMessage("menu.status.border", size);
+    }
+
+    public static String MENU_TIME_TOTAL(String time) {
+        return lang().getMessage("menu.time.total", time);
+    }
+
+    /**
+     * Translated name of a time setting (e.g. "Game", "Min Border").
+     */
+    public static String MENU_TIME_TYPE(String timeType) {
+        return lang().getMessage("menu.time.type." + timeType.replace(" ", ""));
+    }
+
+    public static String MENU_MIN_BORDER_TIME_HINT() {
+        return lang().getMessage("menu.minBorderTime.hint");
+    }
+
+    public static String MENU_TEAM_LEADER(String name) {
+        return lang().getMessage("menu.team.leader", name);
+    }
+
+    public static String MENU_TEAM_NO_LEADER() {
+        return lang().getMessage("menu.team.noLeader");
+    }
+
+    public static String MENU_TEAM_LEADER_LORE() {
+        return lang().getMessage("menu.team.leaderLore");
+    }
+
+    public static String MENU_TEAM_MEMBER_LORE() {
+        return lang().getMessage("menu.team.memberLore");
+    }
+
+    public static String MENU_TEAM_MAKE_LEADER_LORE() {
+        return lang().getMessage("menu.team.makeLeaderLore");
+    }
+
+    public static String MENU_TEAM_BACK_TO_TEAMS() {
+        return lang().getMessage("menu.team.backToTeams");
+    }
+
+    public static String MENU_TEAM_SELECT_TITLE() {
+        return lang().getMessage("menu.team.selectTitle");
+    }
+
+    public static String MENU_TEAM_CLICK_TO_ADD() {
+        return lang().getMessage("menu.team.clickToAdd");
+    }
+
+    public static String MENU_TEAM_BACK_TO_MANAGE() {
+        return lang().getMessage("menu.team.backToManage");
+    }
+
+    public static String MENU_TEAM_DELETED(String team) {
+        return lang().getMessage("menu.team.deleted", team);
+    }
+
+    public static String MENU_TEAM_REMOVED(String player) {
+        return lang().getMessage("menu.team.removed", player);
+    }
+
+    public static String MENU_TEAM_ADDED(String player) {
+        return lang().getMessage("menu.team.added", player);
+    }
+
+    public static String MENU_TEAM_NEW_LEADER(String player) {
+        return lang().getMessage("menu.team.newLeader", player);
+    }
+
+    public static String MENU_TEAM_NO_PLAYERS() {
+        return lang().getMessage("menu.team.noPlayers");
+    }
+
+    public static String MENU_RELOAD_CONFIG() {
+        return lang().getMessage("menu.reloadConfig");
+    }
+
+    public static String MENU_RELOAD_CONFIG_DESC() {
+        return lang().getMessage("menu.reloadConfig.desc");
     }
 }

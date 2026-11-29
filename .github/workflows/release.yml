@@ -16,17 +16,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
           
       - name: Get version from pom.xml
         id: get_version
         run: |
-          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          chmod +x mvnw
+          VERSION=$(./mvnw help:evaluate -Dexpression=project.version -q -DforceStdout)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Current version: $VERSION"
           
@@ -39,9 +40,9 @@ jobs:
             echo "exists=false" >> $GITHUB_OUTPUT
           fi
           
-      - name: Build with Maven
+      - name: Build with Maven (runs the tests)
         if: steps.check_tag.outputs.exists == 'false'
-        run: mvn clean package -DskipTests
+        run: ./mvnw -B clean package
         
       - name: Create Release
         if: steps.check_tag.outputs.exists == 'false'
@@ -54,13 +55,13 @@ jobs:
             
             ### Installation
             1. Download the `uhc-${{ steps.get_version.outputs.version }}.jar` file
-            2. Place it in your Paper/Spigot server's `plugins` folder
+            2. Place it in your Paper server's `plugins` folder
             3. Restart the server
             
             ### Requirements
-            - Minecraft 1.21.1+
-            - Paper/Spigot
-            - Java 21+
+            - Paper 26.3+
+            - Java 25+
+            - Optional: PlaceholderAPI, TAB, SkinsRestorer
             
             ### Changes
             See commit for details.

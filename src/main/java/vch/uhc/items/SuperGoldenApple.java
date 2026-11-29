@@ -15,10 +15,13 @@ import vch.uhc.misc.BaseItem;
 public class SuperGoldenApple extends BaseItem {
 
     public SuperGoldenApple() {
-        super(new ItemStack(Material.GOLDEN_APPLE), new String[]{"GGG", "GAG", "GGG"}, Map.of(
+        // The center must be a plain golden apple (exact match). Otherwise a
+        // Super Golden Apple would also match this recipe and collide with the
+        // Hyper Golden Apple recipe, which uses the same shape.
+        super(new ItemStack(Material.GOLDEN_APPLE), new String[]{"GGG", "GAG", "GGG"}, Map.<Character, Object>of(
                 'G', Material.GOLD_INGOT,
-                'A', Material.GOLDEN_APPLE
-        ), vch.uhc.misc.Messages.ITEM_SUPER_GOLDEN_APPLE());
+                'A', new ItemStack(Material.GOLDEN_APPLE)
+        ), vch.uhc.misc.Messages.ITEM_SUPER_GOLDEN_APPLE(), true);
     }
 
     @Override
@@ -41,7 +44,7 @@ public class SuperGoldenApple extends BaseItem {
         
         // Absorption II
         player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 240, 1));
-        player.getInventory().getItemInMainHand().setAmount(item.getAmount() - 1);
+        consumeOne(e);
         
         return true;
 

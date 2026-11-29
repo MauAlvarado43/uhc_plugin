@@ -27,12 +27,15 @@ public class ChatListener extends BaseListener {
         Player sender = e.getPlayer();
         String message = PlainTextComponentSerializer.plainText().serialize(e.message());
         PlayerManager playerManager = UHC.getPlugin().getPlayerManager();
-        UHCTeam senderTeam = playerManager.getPlayerByUUID(sender.getUniqueId()).getTeam();
+        vch.uhc.models.UHCPlayer uhcSender = playerManager.getPlayerByUUID(sender.getUniqueId());
+        UHCTeam senderTeam = uhcSender != null ? uhcSender.getTeam() : null;
 
         if (message.startsWith("!")) {
 
+            // Use the display name: with skin shuffle it is the disguised name,
+            // so global chat does not reveal who the player really is.
             String globalMessage = Messages.CHAT_GLOBAL_PREFIX(
-                playerManager.getPlayerByUUID(sender.getUniqueId()).getName(),
+                PlainTextComponentSerializer.plainText().serialize(sender.displayName()),
                 message.substring(1)
             );
             Bukkit.getServer().broadcast(net.kyori.adventure.text.Component.text(globalMessage));

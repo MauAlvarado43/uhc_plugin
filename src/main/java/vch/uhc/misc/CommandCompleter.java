@@ -26,6 +26,7 @@ public class CommandCompleter implements TabCompleter {
         AvailableCommands stop = new AvailableCommands("cancel", vch.uhc.misc.enums.Permission.CANCEL.getNode());
         AvailableCommands reload = new AvailableCommands("reload", vch.uhc.misc.enums.Permission.RELOAD.getNode());
         AvailableCommands pause = new AvailableCommands("pause", vch.uhc.misc.enums.Permission.PAUSE.getNode());
+        AvailableCommands resume = new AvailableCommands("resume", vch.uhc.misc.enums.Permission.PAUSE.getNode());
         AvailableCommands info = new AvailableCommands("info", vch.uhc.misc.enums.Permission.INFO.getNode());
         AvailableCommands join = new AvailableCommands("join", vch.uhc.misc.enums.Permission.JOIN.getNode());
         AvailableCommands leave = new AvailableCommands("leave", vch.uhc.misc.enums.Permission.LEAVE.getNode());
@@ -258,6 +259,7 @@ public class CommandCompleter implements TabCompleter {
         rootCommands.add(stop);
         rootCommands.add(reload);
         rootCommands.add(pause);
+        rootCommands.add(resume);
         rootCommands.add(info);
         rootCommands.add(settings);
         rootCommands.add(player);

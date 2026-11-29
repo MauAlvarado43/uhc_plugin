@@ -81,7 +81,8 @@ public class Settings {
     private int thresholdEndMinutes = 0;
     private int thresholdEndSeconds = 0;
 
-    private GameState gameStatus = GameState.NONE;
+    // Runtime state, not configuration: never written to settings.json
+    private transient GameState gameStatus = GameState.NONE;
     private GameMode gameMode = GameMode.PVP;
 
     private TeamMode teamMode = TeamMode.MANUAL;
@@ -93,6 +94,9 @@ public class Settings {
 
     private String brandName = "UHC";
     private String language = "en";
+
+    /** Keys of custom items whose recipe is disabled (persisted). */
+    private java.util.List<String> disabledItems = new java.util.ArrayList<>();
 
     private final transient java.util.ArrayList<BaseItem> items = new java.util.ArrayList<>(java.util.Arrays.asList(
             new vch.uhc.items.DragonBreath(),
@@ -280,6 +284,35 @@ public class Settings {
 
     public java.util.ArrayList<BaseItem> getItems() {
         return items;
+    }
+
+    /**
+     * Enables or disables a custom item, persisting the choice. While a game
+     * is running the recipe is added/removed immediately.
+     */
+    public void setItemEnabled(BaseItem item, boolean enabled) {
+        String key = item.getKey().getKey();
+        disabledItems.remove(key);
+        if (enabled) {
+            item.enable();
+            if (gameStatus.isActive() && org.bukkit.Bukkit.getRecipe(item.getKey()) == null) {
+                item.register();
+            }
+        } else {
+            disabledItems.add(key);
+            item.disable();
+            item.unregister();
+        }
+    }
+
+    private void applyItemStates() {
+        for (BaseItem item : items) {
+            if (disabledItems.contains(item.getKey().getKey())) {
+                item.disable();
+            } else {
+                item.enable();
+            }
+        }
     }
 
     public void setEndPortalHours(int endPortalHours) {
@@ -521,8 +554,24 @@ public class Settings {
                 return;
             }
 
-            String json = new String(java.nio.file.Files.readAllBytes(settingsFile.toPath()));
+            String json = new String(java.nio.file.Files.readAllBytes(settingsFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
             Settings loadedSettings = gson.fromJson(json, Settings.class);
+            if (loadedSettings == null) {
+                UHC.getPlugin().getLogger().warning("Settings file is empty, using defaults");
+                return;
+            }
+
+            // While a game is running, keep the settings it depends on
+            if (gameStatus.isActive()) {
+                loadedSettings.gameMode = this.gameMode;
+                loadedSettings.teamMode = this.teamMode;
+                loadedSettings.teamSize = this.teamSize;
+                loadedSettings.playerLives = this.playerLives;
+                loadedSettings.maxWorldSize = this.maxWorldSize;
+                loadedSettings.minWorldSize = this.minWorldSize;
+                loadedSettings.borderType = this.borderType;
+                UHC.getPlugin().getLogger().info("Game in progress: game mode, teams, lives, world size and border type were not reloaded");
+            }
 
             this.maxWorldSize = loadedSettings.maxWorldSize;
             this.minWorldSize = loadedSettings.minWorldSize;
@@ -573,11 +622,46 @@ public class Settings {
             this.playerLives = loadedSettings.playerLives;
             this.eliminationMode = loadedSettings.eliminationMode;
             this.language = loadedSettings.language;
+            this.brandName = loadedSettings.brandName;
+            this.disabledItems = loadedSettings.disabledItems != null
+                    ? new java.util.ArrayList<>(loadedSettings.disabledItems) : new java.util.ArrayList<>();
+
+            sanitize();
+            applyItemStates();
 
             UHC.getPlugin().getLogger().info(() -> "Settings loaded successfully from " + settingsFile.getAbsolutePath());
-        } catch (java.io.IOException e) {
-            UHC.getPlugin().getLogger().log(Level.SEVERE, "Failed to load settings", e);
+        } catch (java.io.IOException | RuntimeException e) {
+            // A malformed settings.json must not prevent the plugin from enabling
+            UHC.getPlugin().getLogger().log(Level.SEVERE, "Failed to load settings, using defaults", e);
         }
+    }
+
+    /**
+     * Replaces invalid values (e.g. unknown enum names or negative sizes in a
+     * hand-edited settings.json) with safe defaults.
+     */
+    private void sanitize() {
+        if (borderType == null) {
+            borderType = BorderType.GRADUAL;
+        }
+        if (gameMode == null) {
+            gameMode = GameMode.PVP;
+        }
+        if (teamMode == null) {
+            teamMode = TeamMode.MANUAL;
+        }
+        if (eliminationMode == null) {
+            eliminationMode = EliminationMode.SPECTATOR;
+        }
+        if (language == null || language.isBlank()) {
+            language = "en";
+        }
+        teamSize = Math.max(GameConstants.MIN_TEAM_SIZE, teamSize);
+        playerLives = Math.max(1, playerLives);
+        maxWorldSize = Math.max(10, maxWorldSize);
+        minWorldSize = Math.max(1, Math.min(minWorldSize, maxWorldSize));
+        extraHearts = Math.max(0, extraHearts);
+        maxHealth = Math.max(GameConstants.DEFAULT_MAX_HEALTH, maxHealth);
     }
 
     public void save() {
@@ -588,7 +672,7 @@ public class Settings {
 
             String json = gson.toJson(this);
 
-            try (FileWriter writer = new FileWriter(settingsFile)) {
+            try (FileWriter writer = new FileWriter(settingsFile, java.nio.charset.StandardCharsets.UTF_8)) {
                 writer.write(json);
                 writer.flush();
             }

@@ -1,78 +1,19 @@
 name: uhc
 main: vch.uhc.UHC
-version: 1.1.0
-api-version: 1.21
-depend: [TAB, PlaceholderAPI]
+version: '${project.version}'
+api-version: '26.3'
+# Optional integrations: the plugin works without them. Listing them makes
+# them load first (SkinsRestorer must be enabled before UHC to be detected).
+softdepend: [TAB, PlaceholderAPI, SkinsRestorer]
 commands:
   uhc:
     description: Main UHC command
     usage: /uhc <subcommand>
     permission: uhc.use
     aliases: [uhc]
-    children:
-      info:
-        description: Show UHC information
-        permission: uhc.info
-      start:
-        description: Start the UHC game
-        permission: uhc.start
-      cancel:
-        description: Cancel the UHC game
-        permission: uhc.cancel
-      reload:
-        description: Reload the plugin
-        permission: uhc.reload
-      pause:
-        description: Pause the UHC game
-        permission: uhc.pause
-      join:
-        description: Join the UHC game
-        permission: uhc.join
-      leave:
-        description: Leave the UHC game
-        permission: uhc.leave
-      players:
-        description: Player management
-        permission: uhc.players
-      settings:
-        description: Change UHC settings
-        permission: uhc.settings
-      menu:
-        description: Open the settings menu
-        permission: uhc.menu
-      stats:
-        description: Show game statistics
-        permission: uhc.stats
-      afk:
-        description: Toggle AFK mode
-        permission: uhc.afk
-      team:
-        description: Team management
-        permission: uhc.team
-        children:
-          create:
-            permission: uhc.team.create
-          add:
-            permission: uhc.team.add
-          remove:
-            permission: uhc.team.remove
-          rename:
-            permission: uhc.team.rename
-          leave:
-            permission: uhc.team.leave
-          list:
-            permission: uhc.team.list
-      backup:
-        description: Backup management
-        permission: uhc.admin
-        children:
-          save:
-            permission: uhc.admin
-          load:
-            permission: uhc.admin
-          clear:
-            permission: uhc.admin
-
+    # Subcommands: info, start, cancel, reload, pause, resume, join, leave,
+    # players, settings, menu, stats, afk, team, backup. Each one checks its
+    # own permission in code (see Permission enum).
 permissions:
   uhc.admin:
     description: Full access to all UHC commands

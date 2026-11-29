@@ -6,7 +6,6 @@ import org.bukkit.entity.Player;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import vch.uhc.UHC;
 import vch.uhc.managers.player.PlayerManager;
-import vch.uhc.misc.enums.GameState;
 import vch.uhc.models.UHCTeam;
 
 public class TeamExpansion extends PlaceholderExpansion {
@@ -42,7 +41,7 @@ public class TeamExpansion extends PlaceholderExpansion {
 
         String name = "";
 
-        if (UHC.getPlugin().getSettings().getGameState() == GameState.IN_PROGRESS) {
+        if (UHC.getPlugin().getSettings().getGameState().isActive()) {
             UHCTeam playerTeam = playerManager.getPlayerByUUID(player.getUniqueId()).getTeam();
             if (playerTeam != null) {
                 name = "\u00a7f[" + playerTeam.getName() + "\u00a7f]";
@@ -58,7 +57,7 @@ public class TeamExpansion extends PlaceholderExpansion {
 
         String name = player.getName();
 
-        if (UHC.getPlugin().getSettings().getGameState() == GameState.IN_PROGRESS) {
+        if (UHC.getPlugin().getSettings().getGameState().isActive()) {
             UHCTeam playerTeam = playerManager.getPlayerByUUID(player.getUniqueId()).getTeam();
             if (playerTeam != null) {
                 name = "\u00a7f[" + playerTeam.getName() + "\u00a7f]";

@@ -5,7 +5,6 @@ import org.bukkit.entity.Player;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import vch.uhc.UHC;
-import vch.uhc.misc.enums.GameState;
 
 public class PlayerLivesExpansion extends PlaceholderExpansion {
 
@@ -32,7 +31,7 @@ public class PlayerLivesExpansion extends PlaceholderExpansion {
     @Override
     public String onRequest(OfflinePlayer player, String params) {
         vch.uhc.models.UHCPlayer p = UHC.getPlugin().getPlayerManager().getPlayerByUUID(player.getUniqueId());
-        if (p == null || UHC.getPlugin().getSettings().getGameState() != GameState.IN_PROGRESS) {
+        if (p == null || !UHC.getPlugin().getSettings().getGameState().isActive()) {
             return "";
         }
         return "\u00a7a♣ " + p.getLives();
@@ -41,7 +40,7 @@ public class PlayerLivesExpansion extends PlaceholderExpansion {
     @Override
     public String onPlaceholderRequest(Player player, String params) {
         vch.uhc.models.UHCPlayer p = UHC.getPlugin().getPlayerManager().getPlayerByUUID(player.getUniqueId());
-        if (p == null || UHC.getPlugin().getSettings().getGameState() != GameState.IN_PROGRESS) {
+        if (p == null || !UHC.getPlugin().getSettings().getGameState().isActive()) {
             return "";
         }
         return "\u00a7a♣ " + p.getLives();

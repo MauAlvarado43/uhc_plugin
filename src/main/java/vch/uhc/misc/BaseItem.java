@@ -6,7 +6,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -75,7 +77,7 @@ public class BaseItem {
         for (Map.Entry<Character, Object> entry : ingredients.entrySet()) {
             switch (entry.getValue()) {
                 case Material material -> recipe.setIngredient(entry.getKey(), material);
-                case ItemStack ingredientStack -> recipe.setIngredient(entry.getKey(), new RecipeChoice.ExactChoice(ingredientStack));
+                case ItemStack ingredientStack -> recipe.setIngredient(entry.getKey(), RecipeChoice.exactChoice(ingredientStack));
                 default -> {
                 }
             }
@@ -120,6 +122,10 @@ public class BaseItem {
     }
 
     public void register() {
+        if (Bukkit.getRecipe(key) != null) {
+            Bukkit.removeRecipe(key);
+        }
+        // Minecraft resends recipes to online players automatically
         Bukkit.addRecipe(recipe);
     }
 
@@ -129,6 +135,22 @@ public class BaseItem {
 
     public boolean onConsume(PlayerItemConsumeEvent e) {
         return false;
+    }
+
+    /**
+     * Removes one item from the hand the player is eating with. Needed when
+     * the consume event is cancelled to replace the vanilla effects.
+     */
+    protected void consumeOne(PlayerItemConsumeEvent e) {
+        PlayerInventory inventory = e.getPlayer().getInventory();
+        EquipmentSlot hand = e.getHand();
+        ItemStack inHand = inventory.getItem(hand);
+        if (inHand.getAmount() <= 1) {
+            inventory.setItem(hand, null);
+        } else {
+            inHand.setAmount(inHand.getAmount() - 1);
+            inventory.setItem(hand, inHand);
+        }
     }
 
 }

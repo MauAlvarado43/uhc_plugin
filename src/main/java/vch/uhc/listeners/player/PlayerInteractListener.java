@@ -37,7 +37,7 @@ public class PlayerInteractListener extends BaseListener {
         vch.uhc.models.UHCPlayer p1 = UHC.getPlugin().getPlayerManager().getPlayerByUUID(clicker.getUniqueId());
         vch.uhc.models.UHCPlayer p2 = UHC.getPlugin().getPlayerManager().getPlayerByUUID(target.getUniqueId());
 
-        if (p1 == null || p2 == null) {
+        if (p1 == null || p2 == null || !p1.isAlive() || !p2.isAlive()) {
             return;
         }
 
@@ -57,8 +57,8 @@ public class PlayerInteractListener extends BaseListener {
                 clicker.sendMessage(Messages.INTERACT_TEAMS_COMBINED_EXCEED(settings.getTeamSize()));
                 return;
             }
-            for (vch.uhc.models.UHCPlayer member : teamP2.getMembers()) {
-                UHC.getPlugin().getTeamManager().removePlayer(teamP2, member);
+            // Iterate over a copy: moving members modifies teamP2's list
+            for (vch.uhc.models.UHCPlayer member : new java.util.ArrayList<>(teamP2.getMembers())) {
                 UHC.getPlugin().getTeamManager().addPlayer(teamP1, member);
                 Player bukkitMember = member.getBukkitPlayer();
                 if (bukkitMember != null) {
@@ -74,7 +74,7 @@ public class PlayerInteractListener extends BaseListener {
                 return;
             }
             UHC.getPlugin().getTeamManager().addPlayer(teamP1, p2);
-            clicker.sendMessage(target.getName() + " se unió a tu equipo!");
+            clicker.sendMessage(Messages.UHC_PLAYER_JOINED_TEAM(target.getName()));
             target.sendMessage(Messages.INTERACT_JOINED_TEAM(clicker.getName()));
         } else if (teamP2 != null) {
 
@@ -84,10 +84,10 @@ public class PlayerInteractListener extends BaseListener {
             }
             UHC.getPlugin().getTeamManager().addPlayer(teamP2, p1);
             clicker.sendMessage(Messages.INTERACT_JOINED_TEAM(target.getName()));
-            target.sendMessage(clicker.getName() + " se unió a tu equipo!");
+            target.sendMessage(Messages.UHC_PLAYER_JOINED_TEAM(clicker.getName()));
         } else {
 
-            UHCTeam newTeam = UHC.getPlugin().getTeamManager().createTeam(p1, "Team " + (UHC.getPlugin().getTeamManager().getTeams().size() + 1));
+            UHCTeam newTeam = UHC.getPlugin().getTeamManager().createTeam(p1, UHC.getPlugin().getTeamManager().nextTeamName());
             UHC.getPlugin().getTeamManager().addPlayer(newTeam, p2);
             clicker.sendMessage(Messages.INTERACT_TEAM_FORMED_WITH(target.getName()));
             target.sendMessage(Messages.INTERACT_TEAM_FORMED_WITH(clicker.getName()));

@@ -1,6 +1,7 @@
 package vch.uhc.models;
 
-import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Represents a UHC team with members and a leader.
@@ -9,7 +10,7 @@ import java.util.ArrayList;
 public class UHCTeam { 
 
   private String name;
-  private final ArrayList<UHCPlayer> members;
+  private final List<UHCPlayer> members;
   private UHCPlayer leader;
 
   /**
@@ -21,7 +22,9 @@ public class UHCTeam {
   public UHCTeam(String name, UHCPlayer leader) {
     this.name = name;
     this.leader = leader;
-    this.members = new ArrayList<>();
+    // Copy-on-write: members are iterated from the async chat thread and
+    // while teams are being merged.
+    this.members = new CopyOnWriteArrayList<>();
   }
 
   public String getName() {
@@ -40,7 +43,7 @@ public class UHCTeam {
     this.leader = leader;
   }
 
-  public ArrayList<UHCPlayer> getMembers() {
+  public List<UHCPlayer> getMembers() {
     return members;
   }
 

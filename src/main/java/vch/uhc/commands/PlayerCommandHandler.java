@@ -59,6 +59,10 @@ public class PlayerCommandHandler {
                 String playerName = args[2];
                 try {
                     int lives = Integer.parseInt(args[3]);
+                    if (lives < 0) {
+                        sender.sendMessage(Messages.SETTINGS_PLAYER_LIVES_INVALID());
+                        return false;
+                    }
                     Player player = Bukkit.getPlayer(playerName);
                     if (player == null) {
                         sender.sendMessage(Messages.TEAM_PLAYER_NOT_FOUND());
@@ -90,6 +94,11 @@ public class PlayerCommandHandler {
                 String playerHealthName = args[2];
                 try {
                     int health = Integer.parseInt(args[3]);
+                    // Minecraft only accepts max health between 1 and 1024
+                    if (health < 1 || health > 1024) {
+                        sender.sendMessage(Messages.PLAYER_HEALTH_ERROR(playerHealthName));
+                        return false;
+                    }
                     Player player = Bukkit.getPlayer(playerHealthName);
                     if (player == null) {
                         sender.sendMessage(Messages.TEAM_PLAYER_NOT_FOUND());
@@ -124,11 +133,30 @@ public class PlayerCommandHandler {
                     }
                     vch.uhc.models.UHCPlayer uhcPlayer = UHC.getPlugin().getPlayerManager().getPlayerByUUID(player.getUniqueId());
                     if (uhcPlayer != null) {
-                        uhcPlayer.setLives(1);
-                        player.teleport(uhcPlayer.getSpawn());
+                        uhcPlayer.setLives(Math.max(1, uhcPlayer.getLives()));
+                        uhcPlayer.setPlaying(true);
+
+                        // Respawn inside the current border (spawn may be outside now)
+                        org.bukkit.Location target = UHC.getPlugin().getWorldManager().getSafeRespawnLocation(uhcPlayer.getSpawn());
+                        if (target == null) {
+                            org.bukkit.World world = Bukkit.getWorld("world");
+                            target = world != null
+                                    ? UHC.getPlugin().getWorldManager().createSpawn(world, 0, 0)
+                                    : player.getLocation();
+                        }
+                        uhcPlayer.setSpawn(target);
+
+                        if (player.isDead()) {
+                            player.spigot().respawn();
+                        }
+                        player.setGameMode(org.bukkit.GameMode.SURVIVAL);
+                        player.teleport(target);
+                        AttributeInstance maxHealth = player.getAttribute(Attribute.MAX_HEALTH);
+                        player.setHealth(maxHealth != null ? maxHealth.getValue() : 20.0);
+                        player.setFoodLevel(20);
                         sender.sendMessage(Messages.PLAYER_REVIVED(playerReviveName));
                     }
-                } catch (NullPointerException e) {
+                } catch (NullPointerException | IllegalArgumentException e) {
                     sender.sendMessage(Messages.PLAYER_REVIVE_ERROR(playerReviveName));
                 }
             }

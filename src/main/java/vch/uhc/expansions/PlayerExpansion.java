@@ -5,7 +5,6 @@ import org.bukkit.entity.Player;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import vch.uhc.UHC;
-import vch.uhc.misc.enums.GameState;
 public class PlayerExpansion extends PlaceholderExpansion {
 
     @Override
@@ -31,7 +30,7 @@ public class PlayerExpansion extends PlaceholderExpansion {
     @Override
     public String onRequest(OfflinePlayer player, String params) {
         vch.uhc.models.UHCPlayer p = UHC.getPlugin().getPlayerManager().getPlayerByUUID(player.getUniqueId());
-        if (p == null || UHC.getPlugin().getSettings().getGameState() != GameState.IN_PROGRESS) {
+        if (p == null || !UHC.getPlugin().getSettings().getGameState().isActive()) {
             return "\u00a7f" + player.getName() + "\u00a7f";
         }
         String name = p.isAlive() ? p.getRandomName() : p.getName();
@@ -43,13 +42,13 @@ public class PlayerExpansion extends PlaceholderExpansion {
         vch.uhc.models.UHCPlayer p = UHC.getPlugin().getPlayerManager().getPlayerByUUID(player.getUniqueId());
 
         if (params.equalsIgnoreCase("lives")) {
-            if (p == null || UHC.getPlugin().getSettings().getGameState() != GameState.IN_PROGRESS) {
+            if (p == null || !UHC.getPlugin().getSettings().getGameState().isActive()) {
                 return "";
             }
             return "\u00a7c♣ " + p.getLives();
         }
 
-        if (p == null || UHC.getPlugin().getSettings().getGameState() != GameState.IN_PROGRESS) {
+        if (p == null || !UHC.getPlugin().getSettings().getGameState().isActive()) {
             return "\u00a7f" + player.getName() + "\u00a7f";
         }
         String name = p.isAlive() ? p.getRandomName() : p.getName();

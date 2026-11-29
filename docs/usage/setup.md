@@ -5,15 +5,16 @@ Setting up UHC Nopal correctly is crucial for a smooth competitive experience. F
 ## 1. System Requirements
 
 - **Hardware**: At least 4GB of RAM allocated to the server (UHC worlds generate many chunks quickly).
-- **Java**: Java 21 or higher.
-- **Server JAR**: [PaperMC](https://papermc.io/) is highly recommended due to its performance optimizations.
+- **Java**: Java 25 or higher.
+- **Server JAR**: [PaperMC](https://papermc.io/) **26.3** or newer (the plugin is built against the Paper 26.3 API).
 
 ## 2. Installation Steps
 
 1. Download the latest `uhc-nopal.jar`.
 2. Place the JAR into the `/plugins` directory of your server.
-3. Install the **Dependencies**:
-    - **[PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/)**: Required for scoreboard and formatting.
+3. Install the **optional integrations** (the plugin works without them):
+    - **[PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/)**: Placeholders for scoreboard/TAB formatting.
+    - **[TAB](https://github.com/NEZNAMY/TAB)**: Tab list and name tags using the UHC placeholders.
     - **[SkinsRestorer](https://skinsrestorer.net/)**: Only required if you want to use the "Skin Shuffle" mechanic.
 4. Start the server. This will generate the `plugins/UHC-Nopal` folder and default configurations.
 
@@ -77,6 +78,7 @@ playerlist-objective:
 ## 7. Troubleshooting
 
 - **Plugin doesn't load**: Check that the JAR is in the `/plugins` folder and that you have all required dependencies installed.
-- **Dependency Errors**: Inspect the server console and `logs/latest.log` for missing dependency messages (specifically `TAB` and `PlaceholderAPI`).
+- **Plugin refuses to load**: The server must be Paper 26.3+ running on Java 25+.
+- **Skin Shuffle not working**: Check the console for `SkinsRestorer plugin not found`.
 - **Commands not working**: Ensure your permission manager (like LuckPerms) recognizes the `uhc.admin` and `uhc.player` permissions.
 - **Recipe Conflicts**: If a custom recipe isn't appearing, check if another plugin is overriding it. You can force reload with `/uhc reload`.
